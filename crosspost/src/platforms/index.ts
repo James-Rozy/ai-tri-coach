@@ -1,5 +1,6 @@
 import type { Posted } from "../ledger.ts";
 import type { Platform, Post } from "../post-file.ts";
+import * as instagram from "./instagram.ts";
 import * as youtube from "./youtube.ts";
 
 export interface Adapter {
@@ -15,11 +16,8 @@ export interface Adapter {
 
 export const adapters: Record<Platform, Adapter> = {
   youtube: { ready: true, login: youtube.login, whoami: youtube.whoami, upload: youtube.upload, nativeScheduling: true },
-  instagram: {
-    ready: false,
-    nativeScheduling: false,
-    notReady: "Instagram Reels is the next step (Instagram API with Instagram Login). Post it by hand for now.",
-  },
+  // Instagram's API can't hold a post for later, so with PUBLISH_AT it posts on the first run after that time.
+  instagram: { ready: true, login: instagram.login, whoami: instagram.whoami, upload: instagram.upload, nativeScheduling: false },
   tiktok: {
     ready: false,
     nativeScheduling: false,

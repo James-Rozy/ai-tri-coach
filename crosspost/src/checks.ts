@@ -3,7 +3,8 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { hashtagsFor, type Post } from "./post-file.ts";
+import { captionFor, hashtagsFor, type Post } from "./post-file.ts";
+import * as ig from "./platforms/instagram.ts";
 
 const FEED_CHARS = 125;
 const TITLE_MAX = 100;
@@ -49,7 +50,12 @@ export function checkCopy(post: Post): Check[] {
   ];
 }
 
-export function checkPosting(post: Post, now = new Date()): Check[] {
+/**
+ * `schedulePending`: a platform that holds the post until PUBLISH_AT (YouTube) still has to be
+ * uploaded. Only then does PUBLISH_AT need to be in the future; Instagram posts on the first run
+ * after that time.
+ */
+export function checkPosting(post: Post, now = new Date(), { schedulePending = true } = {}): Check[] {
   const checks: Check[] = [];
   checks.push(pass(true, post.platforms.length > 0, `Platforms: ${post.platforms.join(", ") || "none"}`));
   if (post.platforms.some((p) => p !== "youtube")) {
@@ -57,7 +63,12 @@ export function checkPosting(post: Post, now = new Date()): Check[] {
       checks.push(pass(false, true, `${p} hashtags: ${hashtagsFor(post, p).join(" ")}`));
     }
   }
-  if (post.publishAt) {
+  const instagram = post.platforms.includes("instagram");
+  if (instagram) {
+    const len = captionFor(post, "instagram").length;
+    checks.push(pass(true, len <= ig.CAPTION_MAX, `Instagram caption ${len}/${ig.CAPTION_MAX} chars`));
+  }
+  if (post.publishAt && schedulePending) {
     const minutes = (post.publishAt.getTime() - now.getTime()) / 60000;
     checks.push(pass(true, minutes >= 15, `Publish time ${post.publishAt.toISOString()} is at least 15 min away`));
   }
@@ -71,6 +82,7 @@ export function checkPosting(post: Post, now = new Date()): Check[] {
   if (!existsSync(post.video)) return [...checks, pass(true, false, `Video file exists (${post.video})`)];
   const mb = statSync(post.video).size / 1e6;
   checks.push(pass(true, true, `Video file ${mb.toFixed(1)} MB`));
+  if (instagram) checks.push(pass(true, statSync(post.video).size <= ig.MAX_BYTES, `Video is under Instagram's 300 MB Reels limit`));
 
   const probe = probeVideo(post.video);
   if (!probe) {
@@ -78,7 +90,12 @@ export function checkPosting(post: Post, now = new Date()): Check[] {
     return checks;
   }
   checks.push(pass(true, probe.height > probe.width, `Vertical: ${probe.width}x${probe.height}`));
-  checks.push(pass(true, probe.seconds <= SHORTS_MAX, `Length ${probe.seconds.toFixed(1)}s is under YouTube's 3-min Shorts limit`));
+  if (post.platforms.includes("youtube")) {
+    checks.push(pass(true, probe.seconds <= SHORTS_MAX, `Length ${probe.seconds.toFixed(1)}s is under YouTube's 3-min Shorts limit`));
+  }
+  if (instagram) {
+    checks.push(pass(true, probe.seconds >= ig.MIN_SECONDS && probe.seconds <= ig.MAX_SECONDS, `Length ${probe.seconds.toFixed(1)}s is within Instagram's 3s-15min Reels range`));
+  }
   checks.push(pass(false, probe.seconds >= LEN_MIN && probe.seconds <= LEN_MAX, `Length ${probe.seconds.toFixed(1)}s (playbook target ${LEN_MIN}-${LEN_MAX}s)`));
   return checks;
 }

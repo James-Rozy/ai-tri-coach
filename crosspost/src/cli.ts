@@ -1,22 +1,24 @@
 #!/usr/bin/env node
 // Split Decisions cross-poster. Run from crosspost/:
 //   npm run crosspost -- check   <post.md>              copy + video + schedule checks, no network
-//   npm run crosspost -- post    <post.md> [--dry-run] [--only youtube]
-//   npm run crosspost -- login   youtube
-//   npm run crosspost -- whoami  youtube
+//   npm run crosspost -- post    <post.md> [--dry-run] [--only youtube,instagram]
+//   npm run crosspost -- login   youtube|instagram
+//   npm run crosspost -- whoami  youtube|instagram
 
 import { checkCopy, checkPosting, feedPreview, printChecks } from "./checks.ts";
 import { TZ } from "./config.ts";
 import { readLedger, record } from "./ledger.ts";
 import { adapters } from "./platforms/index.ts";
+import { containerParams } from "./platforms/instagram.ts";
 import { metadata } from "./platforms/youtube.ts";
+import { resolve } from "node:path";
 import { captionFor, PLATFORMS, readPost, type Platform } from "./post-file.ts";
 
 const USAGE = `Usage:
   npm run crosspost -- check  <post.md>
   npm run crosspost -- post   <post.md> [--dry-run] [--only youtube,instagram]
-  npm run crosspost -- login  <youtube>
-  npm run crosspost -- whoami <youtube>`;
+  npm run crosspost -- login  <youtube|instagram>
+  npm run crosspost -- whoami <youtube|instagram>`;
 
 const fmtLocal = (d: Date) =>
   d.toLocaleString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
@@ -26,12 +28,12 @@ function platformArg(v: string | undefined): Platform {
   return v as Platform;
 }
 
-function runChecks(file: string) {
+function runChecks(file: string, opts: { schedulePending?: boolean } = {}) {
   const post = readPost(file, TZ);
   console.log(`\n${post.title || "(no title)"}`);
   console.log(post.publishAt ? `Goes live ${fmtLocal(post.publishAt)}` : "Goes live as soon as it's posted (no PUBLISH_AT)");
   console.log(`\nWHAT THE FEED SHOWS BEFORE "more"\n  ${feedPreview(post)}…`);
-  const checks = [...checkCopy(post), ...checkPosting(post)];
+  const checks = [...checkCopy(post), ...checkPosting(post, new Date(), opts)];
   printChecks("CHECKS", checks);
   const stops = checks.filter((c) => !c.ok && c.blocking).length;
   const fixes = checks.filter((c) => !c.ok && !c.blocking).length;
@@ -64,9 +66,10 @@ async function main(argv: string[]): Promise<number> {
     }
     case "post": {
       if (!arg) break;
-      const { post, stops } = runChecks(arg);
+      const ledger = readLedger(resolve(arg));
+      const pending = readPost(arg, TZ).platforms.filter((p) => (!only || only.includes(p)) && !ledger[p]);
+      const { post, stops } = runChecks(arg, { schedulePending: pending.some((p) => adapters[p].nativeScheduling) });
       if (stops) return 1;
-      const ledger = readLedger(post.file);
       const targets = post.platforms.filter((p) => !only || only.includes(p));
       const dry = flags.has("--dry-run");
       let failed = 0;
@@ -76,16 +79,20 @@ async function main(argv: string[]): Promise<number> {
         const done = ledger[p];
         if (done) { console.log(`${p}: already posted ${done.url}, skipping`); continue; }
         if (!a.ready || !a.upload) { console.log(`${p}: skipped. ${a.notReady}`); continue; }
-        if (post.publishAt && !a.nativeScheduling) { console.log(`${p}: skipped, it can't schedule ahead yet`); continue; }
+        if (post.publishAt && post.publishAt > new Date() && !a.nativeScheduling) {
+          console.log(`${p}: not yet. It can't schedule ahead, so run this again after ${fmtLocal(post.publishAt)} to post it`);
+          continue;
+        }
         if (dry) {
           console.log(`${p}: dry run, would send:`);
-          console.log(JSON.stringify(p === "youtube" ? metadata(post) : { caption: captionFor(post, p) }, null, 2));
+          const payload = p === "youtube" ? metadata(post) : p === "instagram" ? containerParams(post) : { caption: captionFor(post, p) };
+          console.log(JSON.stringify(payload, null, 2));
           continue;
         }
         try {
           const res = await a.upload(post, (s) => console.log(`${p}: ${s}`));
           record(post.file, p, res);
-          console.log(`${p}: ${post.publishAt ? `scheduled for ${fmtLocal(post.publishAt)}` : "posted"} ${res.url}`);
+          console.log(`${p}: ${post.publishAt && a.nativeScheduling ? `scheduled for ${fmtLocal(post.publishAt)}` : "posted"} ${res.url}`);
         } catch (e) {
           failed++;
           console.error(`${p}: FAILED. ${(e as Error).message}`);
