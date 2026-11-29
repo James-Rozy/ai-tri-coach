@@ -49,8 +49,11 @@ function fakeInstagram(calls: string[], ruploadOk: boolean, hosts: string[] = []
     const u = new URL(String(url));
     hosts.push(u.hostname);
     if (u.hostname === "rupload.facebook.com") {
-      for await (const _ of init!.body as unknown as AsyncIterable<Uint8Array>) { /* drain */ }
-      calls.push(`rupload ${new Headers(init?.headers).get("authorization")}`);
+      const h = new Headers(init?.headers);
+      const len = (init!.body as Uint8Array).length;
+      assert.equal(h.get("x-entity-length"), String(len));
+      assert.equal(h.get("file_size"), String(len));
+      calls.push(`rupload ${h.get("authorization")}`);
       return ruploadOk ? Response.json({ success: true }) : Response.json({ success: false, debug_info: { message: "Unsupported login" } }, { status: 400 });
     }
     const body = init?.body ? new URLSearchParams(String(init.body)) : null;

@@ -10,8 +10,7 @@
 // by `post --wait` (see cli.ts).
 
 import { createInterface } from "node:readline";
-import { createReadStream, statSync, unlinkSync } from "node:fs";
-import { Readable } from "node:stream";
+import { readFileSync, unlinkSync } from "node:fs";
 import { readStore, writeStore } from "../config.ts";
 import { captionFor, type Post } from "../post-file.ts";
 import type { Posted } from "../ledger.ts";
@@ -152,13 +151,20 @@ async function createResumable(post: Post, video: string, s: Stored): Promise<st
     access_token: s.token,
   });
   if (!uri) throw new Error("Instagram didn't return an upload link");
-  const size = statSync(video).size;
+  // rupload rejects chunked uploads that also carry file_size: it wants Content-Length plus
+  // X-Entity-Length. Sending the file as one buffer (a Reel is at most 300 MB) gives it both.
+  const data = readFileSync(video);
   const res = await fetch(uri, {
     method: "POST",
-    headers: { authorization: `OAuth ${s.token}`, offset: "0", file_size: String(size) },
-    body: Readable.toWeb(createReadStream(video)) as ReadableStream,
-    duplex: "half",
-  } as RequestInit);
+    headers: {
+      authorization: `OAuth ${s.token}`,
+      offset: "0",
+      file_size: String(data.length),
+      "x-entity-length": String(data.length),
+      "content-type": "application/octet-stream",
+    },
+    body: data,
+  });
   const j = (await res.json().catch(() => ({}))) as { success?: boolean; message?: string; debug_info?: { message?: string } };
   if (!res.ok || j.success === false) throw new Error(`Instagram refused the direct upload (${res.status}): ${j.debug_info?.message ?? j.message ?? "no details"}`);
   return id;
