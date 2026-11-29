@@ -19,10 +19,15 @@ import { fastStartCopy } from "../mp4.ts";
 import * as r2 from "../r2.ts";
 
 const API = "https://graph.instagram.com/v23.0";
+// Tokens from Meta's newer "Unified login" setup (e.g. system-user tokens) may only work on the
+// Facebook Graph host. Login detects which one the token works with and remembers it.
+const FB_API = "https://graph.facebook.com/v23.0";
 const DAY = 86_400_000;
 
 interface Stored {
   token: string;
+  /** Graph host the token works with; missing means graph.instagram.com. */
+  api?: string;
   user_id: string;
   username: string;
   account_type: string;
@@ -33,16 +38,30 @@ export async function login(): Promise<void> {
   console.log("\nPaste the Instagram access token from the Meta App Dashboard (see README, 'Instagram setup').");
   const token = (await askHidden("Token: ")).trim();
   if (!token) throw new Error("No token pasted.");
-  const me = await profile(token);
-  if (!["BUSINESS", "MEDIA_CREATOR", "CREATOR"].includes(me.account_type)) {
-    throw new Error(`@${me.username} is a ${me.account_type} account. Switch it to Creator or Business in the Instagram app first.`);
+  let me: Omit<Stored, "token" | "refreshed_at">;
+  try {
+    me = await profile(token, API);
+    if (!["BUSINESS", "MEDIA_CREATOR", "CREATOR"].includes(me.account_type)) {
+      throw new Error(`@${me.username} is a ${me.account_type} account. Switch it to Creator or Business in the Instagram app first.`);
+    }
+  } catch (igError) {
+    if (/Switch it to/.test((igError as Error).message)) throw igError;
+    // Not an Instagram Login token. Try it as a Facebook Graph token for the Instagram account.
+    console.log(`That token doesn't work on graph.instagram.com (${(igError as Error).message}).`);
+    const id = (await askVisible("Instagram account ID (the number under the account name in the Meta dashboard): ")).trim();
+    try {
+      const j = await get<{ id: string; username: string }>(`${FB_API}/${id}`, { fields: "id,username", access_token: token });
+      me = { user_id: j.id, username: j.username, account_type: "PROFESSIONAL", api: FB_API };
+    } catch (fbError) {
+      throw new Error(`The token didn't work on either Graph host.\n  instagram: ${(igError as Error).message}\n  facebook: ${(fbError as Error).message}`);
+    }
   }
   const file = writeStore("instagram", { token, ...me, refreshed_at: new Date().toISOString() } satisfies Stored);
-  console.log(`Signed in to Instagram as @${me.username} (${me.account_type}). Token saved to ${file}`);
+  console.log(`Signed in to Instagram as @${me.username} (${me.account_type}, via ${new URL(me.api ?? API).host}). Token saved to ${file}`);
 }
 
-async function profile(token: string): Promise<Omit<Stored, "token" | "refreshed_at">> {
-  const j = await get<{ user_id: string; username: string; account_type: string }>(`${API}/me`, { fields: "user_id,username,account_type", access_token: token });
+async function profile(token: string, api: string): Promise<Omit<Stored, "token" | "refreshed_at">> {
+  const j = await get<{ user_id: string; username: string; account_type: string }>(`${api}/me`, { fields: "user_id,username,account_type", access_token: token });
   return { user_id: j.user_id, username: j.username, account_type: j.account_type };
 }
 
@@ -50,17 +69,16 @@ async function profile(token: string): Promise<Omit<Stored, "token" | "refreshed
 async function session(): Promise<Stored> {
   const stored = readStore<Stored>("instagram");
   if (!stored) throw new Error("Not signed in to Instagram. Run: npm run crosspost -- login instagram");
-  if (Date.now() - Date.parse(stored.refreshed_at) > DAY) {
+  if (!stored.api && Date.now() - Date.parse(stored.refreshed_at) > DAY) {
     try {
       const j = await get<{ access_token: string }>("https://graph.instagram.com/refresh_access_token", { grant_type: "ig_refresh_token", access_token: stored.token });
       const next = { ...stored, token: j.access_token, refreshed_at: new Date().toISOString() };
       writeStore("instagram", next);
       return next;
-    } catch (e) {
-      if (/expired|invalid|session/i.test((e as Error).message)) {
-        throw new Error("The Instagram token expired. Generate a new one in the Meta App Dashboard and run: npm run crosspost -- login instagram");
-      }
-      // A failed refresh isn't fatal while the token still works.
+    } catch {
+      // Not fatal: some tokens (e.g. system-user tokens) never expire and can't be refreshed, and an
+      // expired token fails on the next real call with a clear error anyway. Retry tomorrow.
+      writeStore("instagram", { ...stored, refreshed_at: new Date().toISOString() });
     }
   }
   return stored;
@@ -68,8 +86,9 @@ async function session(): Promise<Stored> {
 
 export async function whoami(): Promise<string> {
   const s = await session();
-  const me = await profile(s.token);
-  return `@${me.username} (${me.account_type})`;
+  const api = s.api ?? API;
+  const j = await get<{ username: string }>(`${api}/${s.user_id}`, { fields: "username", access_token: s.token });
+  return `@${j.username} (via ${new URL(api).host})`;
 }
 
 /** Uploads and processes the Reel; the returned function publishes it. */
@@ -93,19 +112,19 @@ export async function prepare(post: Post, log: (s: string) => void): Promise<() 
       }
       log(`Direct upload didn't work (${(direct as Error).message}); using a temporary public link instead`);
       hosted = await r2.putPublic(video);
-      ({ id: container } = await postForm<{ id: string }>(`${API}/${s.user_id}/media`, {
+      ({ id: container } = await postForm<{ id: string }>(`${s.api ?? API}/${s.user_id}/media`, {
         ...containerFields(post),
         video_url: hosted.url,
         access_token: s.token,
       }));
     }
-    await waitUntilProcessed(container, s.token, log);
+    await waitUntilProcessed(container, s, log);
     return async () => {
       try {
-        const status = await containerStatus(container, s.token);
+        const status = await containerStatus(container, s);
         if (status.status_code !== "FINISHED") throw new Error(`The Reel isn't ready to publish (${status.status_code}${status.status ? `: ${status.status}` : ""})`);
-        const { id } = await postForm<{ id: string }>(`${API}/${s.user_id}/media_publish`, { creation_id: container, access_token: s.token });
-        const { permalink } = await get<{ permalink: string }>(`${API}/${id}`, { fields: "permalink", access_token: s.token });
+        const { id } = await postForm<{ id: string }>(`${s.api ?? API}/${s.user_id}/media_publish`, { creation_id: container, access_token: s.token });
+        const { permalink } = await get<{ permalink: string }>(`${s.api ?? API}/${id}`, { fields: "permalink", access_token: s.token });
         return { id, url: permalink, at: new Date().toISOString(), publishAt: post.publishAt?.toISOString() ?? null };
       } finally {
         await cleanup();
@@ -127,7 +146,7 @@ function containerFields(post: Post) {
 
 /** Creates the container with upload_type=resumable and sends the file to the rupload URL it returns. */
 async function createResumable(post: Post, video: string, s: Stored): Promise<string> {
-  const { id, uri } = await postForm<{ id: string; uri?: string }>(`${API}/${s.user_id}/media`, {
+  const { id, uri } = await postForm<{ id: string; uri?: string }>(`${s.api ?? API}/${s.user_id}/media`, {
     ...containerFields(post),
     upload_type: "resumable",
     access_token: s.token,
@@ -145,16 +164,16 @@ async function createResumable(post: Post, video: string, s: Stored): Promise<st
   return id;
 }
 
-async function containerStatus(id: string, token: string) {
-  return get<{ status_code: string; status?: string }>(`${API}/${id}`, { fields: "status_code,status", access_token: token });
+async function containerStatus(id: string, s: Stored) {
+  return get<{ status_code: string; status?: string }>(`${s.api ?? API}/${id}`, { fields: "status_code,status", access_token: s.token });
 }
 
-async function waitUntilProcessed(id: string, token: string, log: (s: string) => void): Promise<void> {
+async function waitUntilProcessed(id: string, s: Stored, log: (s: string) => void): Promise<void> {
   const started = Date.now();
   for (;;) {
-    const s = await containerStatus(id, token);
-    if (s.status_code === "FINISHED") { log("Instagram finished processing the video"); return; }
-    if (s.status_code === "ERROR" || s.status_code === "EXPIRED") throw new Error(`Instagram couldn't process the video (${s.status_code}): ${s.status ?? "no details"}`);
+    const st = await containerStatus(id, s);
+    if (st.status_code === "FINISHED") { log("Instagram finished processing the video"); return; }
+    if (st.status_code === "ERROR" || st.status_code === "EXPIRED") throw new Error(`Instagram couldn't process the video (${st.status_code}): ${st.status ?? "no details"}`);
     if (Date.now() - started > 10 * 60_000) throw new Error("Instagram was still processing after 10 minutes. Try again later.");
     log("Instagram is processing the video…");
     await new Promise((r) => setTimeout(r, 20_000));
@@ -179,6 +198,13 @@ async function parse<T>(res: Response): Promise<T> {
     throw new Error(`Instagram API ${res.status}: ${e?.error_user_msg ?? e?.message ?? text.slice(0, 300)}`);
   }
   return j as T;
+}
+
+function askVisible(prompt: string): Promise<string> {
+  return new Promise((resolve) => {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    rl.question(prompt, (answer) => { rl.close(); resolve(answer); });
+  });
 }
 
 function askHidden(prompt: string): Promise<string> {

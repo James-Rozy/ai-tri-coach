@@ -43,10 +43,11 @@ test("YouTube needs lead time; Instagram alone posts now once PUBLISH_AT has pas
   assert.ok(!checkPosting(post, now, ["instagram"]).some((c) => !c.ok && c.blocking));
 });
 
-function fakeInstagram(calls: string[], ruploadOk: boolean) {
+function fakeInstagram(calls: string[], ruploadOk: boolean, hosts: string[] = []) {
   let polls = 0;
   globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
     const u = new URL(String(url));
+    hosts.push(u.hostname);
     if (u.hostname === "rupload.facebook.com") {
       for await (const _ of init!.body as unknown as AsyncIterable<Uint8Array>) { /* drain */ }
       calls.push(`rupload ${new Headers(init?.headers).get("authorization")}`);
@@ -68,8 +69,8 @@ function fakeInstagram(calls: string[], ruploadOk: boolean) {
   }) as typeof fetch;
 }
 
-async function runReel() {
-  writeFileSync(join(dir, "instagram.json"), JSON.stringify({ token: "T", user_id: "17841", username: "splitdecisionscoach", account_type: "MEDIA_CREATOR", refreshed_at: new Date().toISOString() }));
+async function runReel(extra: Record<string, string> = {}) {
+  writeFileSync(join(dir, "instagram.json"), JSON.stringify({ token: "T", user_id: "17841", username: "splitdecisionscoach", account_type: "MEDIA_CREATOR", refreshed_at: new Date().toISOString(), ...extra }));
   const { prepare } = await import("../src/platforms/instagram.ts");
   const origTimeout = globalThis.setTimeout;
   globalThis.setTimeout = ((fn: () => void) => origTimeout(fn, 0)) as typeof setTimeout;
@@ -102,4 +103,12 @@ test("Reel: if the direct upload is refused, falls back to a temporary R2 link a
   const npx = readFileSync(npxLog, "utf8").trim().split("\n");
   assert.match(npx[0], /^--yes wrangler@4 r2 object put sd-crosspost\/crosspost\/[0-9a-f]{32}\.mp4 --file .*fast\.mp4 --content-type video\/mp4 --remote$/);
   assert.match(npx[1], /^--yes wrangler@4 r2 object delete sd-crosspost\/crosspost\/[0-9a-f]{32}\.mp4 --remote$/);
+});
+
+test("a token saved for the Facebook Graph host posts through graph.facebook.com", async () => {
+  const calls: string[] = [];
+  const hosts: string[] = [];
+  fakeInstagram(calls, true, hosts);
+  await runReel({ api: "https://graph.facebook.com/v23.0" });
+  assert.deepEqual([...new Set(hosts)].sort(), ["graph.facebook.com", "rupload.facebook.com"]);
 });
