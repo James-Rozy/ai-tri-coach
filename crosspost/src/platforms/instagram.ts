@@ -161,12 +161,14 @@ async function createResumable(post: Post, video: string, s: Stored): Promise<st
       offset: "0",
       file_size: String(data.length),
       "x-entity-length": String(data.length),
-      "content-type": "application/octet-stream",
     },
     body: data,
   });
-  const j = (await res.json().catch(() => ({}))) as { success?: boolean; message?: string; debug_info?: { message?: string } };
-  if (!res.ok || j.success === false) throw new Error(`Instagram refused the direct upload (${res.status}): ${j.debug_info?.message ?? j.message ?? "no details"}`);
+  const text = await res.text();
+  let j: { success?: boolean } = {};
+  try { j = JSON.parse(text); } catch { /* not JSON */ }
+  // Keep Instagram's whole reply in the error: its short messages ("Request processing failed") say little.
+  if (!res.ok || j.success === false) throw new Error(`Instagram refused the direct upload (${res.status}): ${text.slice(0, 600)}`);
   return id;
 }
 
