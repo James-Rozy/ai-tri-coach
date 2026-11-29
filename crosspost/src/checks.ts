@@ -3,14 +3,16 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { hashtagsFor, type Post } from "./post-file.ts";
+import { captionFor, hashtagsFor, type Platform, type Post } from "./post-file.ts";
 
 const FEED_CHARS = 125;
 const TITLE_MAX = 100;
 const HASHTAG_MAX = 5;
 const LEN_MIN = 15;
 const LEN_MAX = 45;
-const SHORTS_MAX = 180; // YouTube treats vertical videos up to 3 min as Shorts
+const SHORTS_MAX = 180;
+const IG_MAX_MB = 300;
+const IG_CAPTION_MAX = 2200; // YouTube treats vertical videos up to 3 min as Shorts
 const GREETINGS = /^\s*(yo|hey|hi|hello|what'?s up|sup|welcome|in today'?s video|so,? today)\b/i;
 const STOCK = [
   "stop scrolling", "you won't believe", "game changer", "game-changer", "unlock", "supercharge",
@@ -49,7 +51,11 @@ export function checkCopy(post: Post): Check[] {
   ];
 }
 
-export function checkPosting(post: Post, now = new Date()): Check[] {
+/**
+ * `pending` is the platforms still to post to. YouTube schedules on its own, so it needs the
+ * publish time to be ahead; Instagram and TikTok just post now once PUBLISH_AT has passed.
+ */
+export function checkPosting(post: Post, now = new Date(), pending: Platform[] = post.platforms): Check[] {
   const checks: Check[] = [];
   checks.push(pass(true, post.platforms.length > 0, `Platforms: ${post.platforms.join(", ") || "none"}`));
   if (post.platforms.some((p) => p !== "youtube")) {
@@ -59,7 +65,15 @@ export function checkPosting(post: Post, now = new Date()): Check[] {
   }
   if (post.publishAt) {
     const minutes = (post.publishAt.getTime() - now.getTime()) / 60000;
-    checks.push(pass(true, minutes >= 15, `Publish time ${post.publishAt.toISOString()} is at least 15 min away`));
+    if (pending.includes("youtube")) {
+      checks.push(pass(true, minutes >= 15, `Publish time ${post.publishAt.toISOString()} is at least 15 min away (YouTube schedules it)`));
+    } else if (minutes <= 0) {
+      checks.push(pass(false, true, "PUBLISH_AT has passed, so it posts right away"));
+    }
+  }
+  if (pending.includes("instagram")) {
+    const caption = captionFor(post, "instagram");
+    checks.push(pass(true, caption.length <= IG_CAPTION_MAX, `Instagram caption ${caption.length}/${IG_CAPTION_MAX} chars`));
   }
 
   if (post.captions) {
@@ -71,10 +85,11 @@ export function checkPosting(post: Post, now = new Date()): Check[] {
   if (!existsSync(post.video)) return [...checks, pass(true, false, `Video file exists (${post.video})`)];
   const mb = statSync(post.video).size / 1e6;
   checks.push(pass(true, true, `Video file ${mb.toFixed(1)} MB`));
+  if (pending.includes("instagram")) checks.push(pass(true, mb <= IG_MAX_MB, `Under Instagram's ${IG_MAX_MB} MB limit`));
 
   const probe = probeVideo(post.video);
   if (!probe) {
-    checks.push(pass(false, false, "ffprobe not found, so shape and length weren't checked (brew install ffmpeg)"));
+    checks.push(pass(false, false, "Couldn't read the video's shape and length (if ffprobe is missing: brew install ffmpeg)"));
     return checks;
   }
   checks.push(pass(true, probe.height > probe.width, `Vertical: ${probe.width}x${probe.height}`));
@@ -93,7 +108,8 @@ export function probeVideo(file: string): { width: number; height: number; secon
     const s = j.streams?.[0] ?? {};
     const rotated = Math.abs(Number(s.side_data_list?.[0]?.rotation ?? 0)) % 180 === 90;
     const [width, height] = rotated ? [s.height, s.width] : [s.width, s.height];
-    return { width: Number(width), height: Number(height), seconds: Number(j.format?.duration ?? 0) };
+    const probe = { width: Number(width), height: Number(height), seconds: Number(j.format?.duration ?? 0) };
+    return Object.values(probe).every((n) => Number.isFinite(n) && n > 0) ? probe : null;
   } catch {
     return null;
   }

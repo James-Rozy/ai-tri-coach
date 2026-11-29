@@ -5,7 +5,7 @@ Posts one vertical Short to YouTube Shorts, Instagram Reels and TikTok through t
 | Platform | Status | Scheduling |
 | --- | --- | --- |
 | YouTube Shorts | Works | YouTube holds the upload private and makes it public at `PUBLISH_AT`, so your Mac can be off. |
-| Instagram Reels | Next | Instagram's API can't schedule, so this will need a small scheduled runner. |
+| Instagram Reels | Works (untested against the real API until setup is done) | Instagram's API can't schedule. `post --wait` prepares the Reel right away and publishes it at `PUBLISH_AT` while your Mac stays on. Or run `post` again after that time. |
 | TikTok | After Instagram | Public posts need TikTok to audit the app first. Until then the plan is to send a draft to your TikTok inbox. |
 
 ## Each Short gets a `post.md`
@@ -34,8 +34,9 @@ cd crosspost
 npm run crosspost -- check  ~/Documents/Shorts/Nov_1_2026/post.md      # copy, video and time checks, no upload
 npm run crosspost -- post   ~/Documents/Shorts/Nov_1_2026/post.md --dry-run
 npm run crosspost -- post   ~/Documents/Shorts/Nov_1_2026/post.md      # uploads (or schedules) it
-npm run crosspost -- login  youtube
-npm run crosspost -- whoami youtube
+npm run crosspost -- post   ~/Documents/Shorts/Nov_1_2026/post.md --wait   # also holds Instagram until PUBLISH_AT
+npm run crosspost -- login  youtube      # or instagram
+npm run crosspost -- whoami youtube      # or instagram
 ```
 
 `post` runs every check first and stops on anything that would break the post: no title, more than 5 hashtags, an unfilled `{{placeholder}}`, a missing or horizontal video, one over 3 minutes, or a publish time less than 15 minutes away. Playbook nits such as a greeting at the start, no site link, or a cut longer than 45 s are printed but don't block it.
@@ -55,6 +56,32 @@ Once a Short is up, a `post.posted.json` file next to `post.md` records the link
 The sign-in token is saved in `~/.config/split-decisions/crosspost/`, outside the repo and readable only by you.
 
 **Limits:** Google's docs give a new project 100 uploads a day, plenty for two Shorts a week. Google says uploads from unverified projects are no longer forced to private. If the first upload still comes back locked as private, fill in YouTube's [API audit form](https://support.google.com/youtube/contact/yt_api_form) for the project.
+
+## Instagram setup (one time, about 20 minutes)
+
+Instagram's API takes a video only from a public link, so the tool puts each video in a Cloudflare R2 bucket under a random name, gives Instagram that link, and deletes the file once the Reel is up.
+
+**Instagram account**
+1. In the Instagram app, make sure @splitdecisionscoach is a **Creator** (or Business) account: Settings, then **Account type and tools**.
+
+**Meta app and token**
+2. At [developers.facebook.com](https://developers.facebook.com/apps), create an app. Pick the use case for managing content on Instagram, and name it **Split Decisions Crosspost**.
+3. In the app, open the Instagram **API setup with Instagram login** page. Under **Generate access tokens**, add the @splitdecisionscoach account and generate a token. If it asks you to add the account as an Instagram tester first, do that under **App roles**, then accept the invite in Instagram (Settings, then **Website permissions**, then **Apps and websites**).
+4. Run `npm run crosspost -- login instagram` and paste the token. It isn't shown as you paste. The tool checks the account type, saves the token outside the repo, and renews it automatically (tokens last 60 days from the last renewal). If it ever expires, generate a new one and run login again.
+
+**Cloudflare R2 (temporary video hosting)**
+5. In the Cloudflare dashboard, open **R2** and create a bucket named `sd-crosspost`. Cloudflare may ask for a card to turn R2 on. This use stays far inside the free tier: one file of about 150 MB for a few minutes, twice a week.
+6. In the bucket's settings, turn on the **Public Development URL** (r2.dev) and copy it. Also add a lifecycle rule that deletes objects after 1 day, as a safety net in case a post fails halfway.
+7. Put both in `crosspost/.env`:
+   ```
+   R2_BUCKET=sd-crosspost
+   R2_PUBLIC_BASE_URL=https://pub-xxxxxxxx.r2.dev
+   ```
+8. Run `npx wrangler login` once, so the tool can upload to the bucket.
+
+**What it sends:** the caption with `#shorts` swapped for `TOPIC_TAG`, with "Also share to feed" turned on. Instagram wants the video's index at the front of the file, and iPhone and CapCut exports often put it at the end. When that happens, the tool makes a fast copy with ffmpeg first (no re-encode, no quality change), so it needs `brew install ffmpeg`. Instagram's API has no way to upload a captions file. Instagram makes its own auto-captions for Reels.
+
+**Limits:** Meta's docs give 100 API posts per account per 24 hours, and videos up to 300 MB and 15 minutes.
 
 ## Tests
 

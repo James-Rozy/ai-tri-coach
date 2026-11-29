@@ -1,5 +1,6 @@
 import type { Posted } from "../ledger.ts";
 import type { Platform, Post } from "../post-file.ts";
+import * as instagram from "./instagram.ts";
 import * as youtube from "./youtube.ts";
 
 export interface Adapter {
@@ -9,6 +10,8 @@ export interface Adapter {
   login?: () => Promise<void>;
   whoami?: () => Promise<string>;
   upload?: (post: Post, log: (s: string) => void) => Promise<Posted>;
+  /** For platforms that can't schedule: do the slow work now and return a function that publishes. */
+  prepare?: (post: Post, log: (s: string) => void) => Promise<() => Promise<Posted>>;
   /** Whether the platform holds the post and publishes it itself at PUBLISH_AT. */
   nativeScheduling: boolean;
 }
@@ -16,9 +19,12 @@ export interface Adapter {
 export const adapters: Record<Platform, Adapter> = {
   youtube: { ready: true, login: youtube.login, whoami: youtube.whoami, upload: youtube.upload, nativeScheduling: true },
   instagram: {
-    ready: false,
+    ready: true,
+    login: instagram.login,
+    whoami: instagram.whoami,
+    upload: instagram.upload,
+    prepare: instagram.prepare,
     nativeScheduling: false,
-    notReady: "Instagram Reels is the next step (Instagram API with Instagram Login). Post it by hand for now.",
   },
   tiktok: {
     ready: false,
