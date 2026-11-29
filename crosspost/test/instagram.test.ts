@@ -85,24 +85,27 @@ async function runReel(extra: Record<string, string> = {}) {
   }
 }
 
-test("Reel: sends the file straight to Instagram, waits, publishes; no R2 needed", async () => {
+test("Reel without R2: sends the file straight to Instagram, waits, publishes", async () => {
   const calls: string[] = [];
   fakeInstagram(calls, true);
-  const res = await runReel();
-  assert.equal(res.url, "https://www.instagram.com/reel/abc/");
-  assert.deepEqual(calls, ["create REELS resumable Day 1.\n\n#triathlon #running", "rupload OAuth T", "publish C1"]);
-  assert.equal(existsSync(npxLog), false);
+  const saved = { b: process.env.R2_BUCKET, u: process.env.R2_PUBLIC_BASE_URL };
+  delete process.env.R2_BUCKET; delete process.env.R2_PUBLIC_BASE_URL;
+  try {
+    const res = await runReel();
+    assert.equal(res.url, "https://www.instagram.com/reel/abc/");
+    assert.deepEqual(calls, ["create REELS resumable Day 1.\n\n#triathlon #running", "rupload OAuth T", "publish C1"]);
+    assert.equal(existsSync(npxLog), false);
+  } finally {
+    process.env.R2_BUCKET = saved.b; process.env.R2_PUBLIC_BASE_URL = saved.u;
+  }
 });
 
-test("Reel: if the direct upload is refused, falls back to a temporary R2 link and deletes it after", async () => {
+test("Reel with R2: uses a temporary public link, then deletes it", async () => {
   const calls: string[] = [];
   fakeInstagram(calls, false);
   const res = await runReel();
   assert.equal(res.url, "https://www.instagram.com/reel/abc/");
-  assert.deepEqual(calls, [
-    "create REELS resumable Day 1.\n\n#triathlon #running", "rupload OAuth T",
-    "create REELS r2-url Day 1.\n\n#triathlon #running", "publish C1",
-  ]);
+  assert.deepEqual(calls, ["create REELS r2-url Day 1.\n\n#triathlon #running", "publish C1"]);
   const npx = readFileSync(npxLog, "utf8").trim().split("\n");
   assert.match(npx[0], /^--yes wrangler@4 r2 object put sd-crosspost\/crosspost\/[0-9a-f]{32}\.mp4 --file .*fast\.mp4 --content-type video\/mp4 --remote$/);
   assert.match(npx[1], /^--yes wrangler@4 r2 object delete sd-crosspost\/crosspost\/[0-9a-f]{32}\.mp4 --remote$/);
@@ -112,6 +115,9 @@ test("a token saved for the Facebook Graph host posts through graph.facebook.com
   const calls: string[] = [];
   const hosts: string[] = [];
   fakeInstagram(calls, true, hosts);
-  await runReel({ api: "https://graph.facebook.com/v23.0" });
+  const saved = { b: process.env.R2_BUCKET, u: process.env.R2_PUBLIC_BASE_URL };
+  delete process.env.R2_BUCKET; delete process.env.R2_PUBLIC_BASE_URL;
+  try { await runReel({ api: "https://graph.facebook.com/v23.0" }); }
+  finally { process.env.R2_BUCKET = saved.b; process.env.R2_PUBLIC_BASE_URL = saved.u; }
   assert.deepEqual([...new Set(hosts)].sort(), ["graph.facebook.com", "rupload.facebook.com"]);
 });

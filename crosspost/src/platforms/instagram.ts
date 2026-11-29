@@ -102,20 +102,24 @@ export async function prepare(post: Post, log: (s: string) => void): Promise<() 
   };
   try {
     let container: string;
-    try {
-      log(`Sending the video to Instagram (@${s.username})`);
-      container = await createResumable(post, video, s);
-    } catch (direct) {
-      if (!r2.configured()) {
-        throw new Error(`${(direct as Error).message}. If Instagram won't take a direct upload for this account, set up the R2 fallback (README, 'Instagram setup') and post again.`);
-      }
-      log(`Direct upload didn't work (${(direct as Error).message}); using a temporary public link instead`);
+    if (r2.configured()) {
+      // Public link first when R2 is set up: Meta's dependable route for every token type. (The direct
+      // upload failed with ProcessingFailedError for a Unified-login token on 2026-11-29.)
+      log("Putting the video at a temporary public link");
       hosted = await r2.putPublic(video);
+      log(`Creating the Reel on @${s.username}`);
       ({ id: container } = await postForm<{ id: string }>(`${s.api ?? API}/${s.user_id}/media`, {
         ...containerFields(post),
         video_url: hosted.url,
         access_token: s.token,
       }));
+    } else {
+      log(`Sending the video to Instagram (@${s.username})`);
+      try {
+        container = await createResumable(post, video, s);
+      } catch (direct) {
+        throw new Error(`${(direct as Error).message}. If Instagram won't take a direct upload for this account, set up the R2 public-link route (README, 'Instagram setup') and post again.`);
+      }
     }
     await waitUntilProcessed(container, s, log);
     return async () => {
