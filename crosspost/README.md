@@ -59,7 +59,7 @@ The sign-in token is saved in `~/.config/split-decisions/crosspost/`, outside th
 
 ## Instagram setup (one time, about 20 minutes)
 
-Instagram's API takes a video only from a public link, so the tool puts each video in a Cloudflare R2 bucket under a random name, gives Instagram that link, and deletes the file once the Reel is up.
+The tool sends the video straight to Instagram first. Meta's docs list that direct upload only for apps using Facebook Login, so it may not work with an Instagram Login token. If Instagram refuses it, the tool falls back to a public link: it puts the video in a Cloudflare R2 bucket under a random name, gives Instagram that link, and deletes the file once the Reel is up. Do steps 1 to 4 now. Set up R2 (steps 5 to 8) only if your first post says the direct upload was refused.
 
 **Instagram account**
 1. In the Instagram app, make sure @splitdecisionscoach is a **Creator** (or Business) account: Settings, then **Account type and tools**.
@@ -69,7 +69,7 @@ Instagram's API takes a video only from a public link, so the tool puts each vid
 3. In the app, open the Instagram **API setup with Instagram login** page. Under **Generate access tokens**, add the @splitdecisionscoach account and generate a token. If it asks you to add the account as an Instagram tester first, do that under **App roles**, then accept the invite in Instagram (Settings, then **Website permissions**, then **Apps and websites**).
 4. Run `npm run crosspost -- login instagram` and paste the token. It isn't shown as you paste. The tool checks the account type, saves the token outside the repo, and renews it automatically (tokens last 60 days from the last renewal). If it ever expires, generate a new one and run login again.
 
-**Cloudflare R2 (temporary video hosting)**
+**Cloudflare R2 (only if the direct upload is refused)**
 5. In the Cloudflare dashboard, open **R2** and create a bucket named `sd-crosspost`. Cloudflare may ask for a card to turn R2 on. This use stays far inside the free tier: one file of about 150 MB for a few minutes, twice a week.
 6. In the bucket's settings, turn on the **Public Development URL** (r2.dev) and copy it. Also add a lifecycle rule that deletes objects after 1 day, as a safety net in case a post fails halfway.
 7. Put both in `crosspost/.env`:

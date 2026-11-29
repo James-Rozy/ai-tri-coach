@@ -43,17 +43,20 @@ test("YouTube needs lead time; Instagram alone posts now once PUBLISH_AT has pas
   assert.ok(!checkPosting(post, now, ["instagram"]).some((c) => !c.ok && c.blocking));
 });
 
-test("Reel: hosts the file, creates a container, waits, publishes, then deletes the file", async () => {
-  writeFileSync(join(dir, "instagram.json"), JSON.stringify({ token: "T", user_id: "17841", username: "splitdecisionscoach", account_type: "MEDIA_CREATOR", refreshed_at: new Date().toISOString() }));
-  const { prepare } = await import("../src/platforms/instagram.ts");
-  const calls: string[] = [];
+function fakeInstagram(calls: string[], ruploadOk: boolean) {
   let polls = 0;
   globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
     const u = new URL(String(url));
+    if (u.hostname === "rupload.facebook.com") {
+      for await (const _ of init!.body as unknown as AsyncIterable<Uint8Array>) { /* drain */ }
+      calls.push(`rupload ${new Headers(init?.headers).get("authorization")}`);
+      return ruploadOk ? Response.json({ success: true }) : Response.json({ success: false, debug_info: { message: "Unsupported login" } }, { status: 400 });
+    }
     const body = init?.body ? new URLSearchParams(String(init.body)) : null;
     if (u.pathname.endsWith("/17841/media")) {
-      calls.push(`create ${body!.get("media_type")} ${body!.get("video_url")?.startsWith("https://pub-test.r2.dev/crosspost/")} ${body!.get("caption")}`);
-      return Response.json({ id: "C1" });
+      const how = body!.get("upload_type") ?? (body!.get("video_url")?.startsWith("https://pub-test.r2.dev/crosspost/") ? "r2-url" : "?");
+      calls.push(`create ${body!.get("media_type")} ${how} ${body!.get("caption")}`);
+      return Response.json({ id: "C1", uri: "https://rupload.facebook.com/ig-api-upload/v23.0/C1" });
     }
     if (u.pathname.endsWith("/C1")) {
       polls++;
@@ -63,19 +66,40 @@ test("Reel: hosts the file, creates a container, waits, publishes, then deletes 
     if (u.pathname.endsWith("/M1")) return Response.json({ permalink: "https://www.instagram.com/reel/abc/" });
     throw new Error(`unexpected ${u}`);
   }) as typeof fetch;
+}
 
+async function runReel() {
+  writeFileSync(join(dir, "instagram.json"), JSON.stringify({ token: "T", user_id: "17841", username: "splitdecisionscoach", account_type: "MEDIA_CREATOR", refreshed_at: new Date().toISOString() }));
+  const { prepare } = await import("../src/platforms/instagram.ts");
   const origTimeout = globalThis.setTimeout;
   globalThis.setTimeout = ((fn: () => void) => origTimeout(fn, 0)) as typeof setTimeout;
   try {
     const post = { file: join(dir, "p.md"), video: fast, captions: "", publishAt: null, platforms: ["instagram" as const], topicTag: "#running", title: "t", caption: "Day 1.", hashtags: ["#triathlon", "#shorts"] };
-    const publish = await prepare(post, () => {});
-    const res = await publish();
-    assert.equal(res.url, "https://www.instagram.com/reel/abc/");
-    assert.deepEqual(calls, ["create REELS true Day 1.\n\n#triathlon #running", "publish C1"]);
-    const npx = readFileSync(npxLog, "utf8").trim().split("\n");
-    assert.match(npx[0], /^--yes wrangler@4 r2 object put sd-crosspost\/crosspost\/[0-9a-f]{32}\.mp4 --file .*fast\.mp4 --content-type video\/mp4 --remote$/);
-    assert.match(npx[1], /^--yes wrangler@4 r2 object delete sd-crosspost\/crosspost\/[0-9a-f]{32}\.mp4 --remote$/);
+    return await (await prepare(post, () => {}))();
   } finally {
     globalThis.setTimeout = origTimeout;
   }
+}
+
+test("Reel: sends the file straight to Instagram, waits, publishes; no R2 needed", async () => {
+  const calls: string[] = [];
+  fakeInstagram(calls, true);
+  const res = await runReel();
+  assert.equal(res.url, "https://www.instagram.com/reel/abc/");
+  assert.deepEqual(calls, ["create REELS resumable Day 1.\n\n#triathlon #running", "rupload OAuth T", "publish C1"]);
+  assert.equal(existsSync(npxLog), false);
+});
+
+test("Reel: if the direct upload is refused, falls back to a temporary R2 link and deletes it after", async () => {
+  const calls: string[] = [];
+  fakeInstagram(calls, false);
+  const res = await runReel();
+  assert.equal(res.url, "https://www.instagram.com/reel/abc/");
+  assert.deepEqual(calls, [
+    "create REELS resumable Day 1.\n\n#triathlon #running", "rupload OAuth T",
+    "create REELS r2-url Day 1.\n\n#triathlon #running", "publish C1",
+  ]);
+  const npx = readFileSync(npxLog, "utf8").trim().split("\n");
+  assert.match(npx[0], /^--yes wrangler@4 r2 object put sd-crosspost\/crosspost\/[0-9a-f]{32}\.mp4 --file .*fast\.mp4 --content-type video\/mp4 --remote$/);
+  assert.match(npx[1], /^--yes wrangler@4 r2 object delete sd-crosspost\/crosspost\/[0-9a-f]{32}\.mp4 --remote$/);
 });

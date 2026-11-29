@@ -1,5 +1,6 @@
-// Instagram fetches the video from a public URL, so the file goes to a Cloudflare R2 bucket
-// with public access for a few minutes, under a random name, and is deleted after publishing.
+// Fallback for Instagram: if a direct (resumable) upload isn't accepted, Instagram fetches the video
+// from a public URL instead. The file goes to a Cloudflare R2 bucket with public access for a few
+// minutes, under a random name, and is deleted after publishing.
 // Uses Wrangler (Cloudflare's CLI) so there are no keys to manage: run `npx wrangler login` once.
 
 import { execFile } from "node:child_process";
@@ -16,6 +17,10 @@ function settings() {
     bucket: requireEnv("R2_BUCKET", hint),
     publicBase: requireEnv("R2_PUBLIC_BASE_URL", hint).replace(/\/+$/, ""),
   };
+}
+
+export function configured(): boolean {
+  return Boolean(process.env.R2_BUCKET && process.env.R2_PUBLIC_BASE_URL);
 }
 
 export async function putPublic(file: string): Promise<{ key: string; url: string }> {

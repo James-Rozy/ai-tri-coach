@@ -2,13 +2,16 @@
 // Needs a Business or Creator account; no Facebook Page. Permissions: instagram_business_basic and
 // instagram_business_content_publish. For your own account, Meta's docs list App Review as not required.
 //
-// Flow: put the video at a temporary public URL (R2), create a REELS container from it, wait for
-// Instagram to finish processing, publish, then delete the temporary file.
+// Flow: create a REELS container and send the file straight to Instagram (resumable upload). Meta's
+// docs list that only for Facebook Login apps, so if Instagram refuses it and R2 is set up, the
+// video goes to a temporary public URL instead and the container is created from that. Then wait
+// for processing, publish, and delete any temporary file.
 // Instagram's API can't schedule, so a scheduled post is prepared early and published at PUBLISH_AT
 // by `post --wait` (see cli.ts).
 
 import { createInterface } from "node:readline";
-import { unlinkSync } from "node:fs";
+import { createReadStream, statSync, unlinkSync } from "node:fs";
+import { Readable } from "node:stream";
 import { readStore, writeStore } from "../config.ts";
 import { captionFor, type Post } from "../post-file.ts";
 import type { Posted } from "../ledger.ts";
@@ -74,22 +77,28 @@ export async function prepare(post: Post, log: (s: string) => void): Promise<() 
   const s = await session();
   const video = fastStartCopy(post.video);
   if (video !== post.video) log("Remuxed the video so Instagram can stream it (no quality change)");
-  log("Putting the video at a temporary public URL");
   let hosted: { key: string; url: string } | null = null;
   const cleanup = async () => {
     if (video !== post.video) try { unlinkSync(video); } catch { /* already gone */ }
     if (hosted) await r2.remove(hosted.key).catch(() => log(`Couldn't delete the temporary file ${hosted!.key} from R2; delete it in the Cloudflare dashboard`));
   };
   try {
-    hosted = await r2.putPublic(video);
-    log(`Creating the Reel on @${s.username}`);
-    const { id: container } = await postForm<{ id: string }>(`${API}/${s.user_id}/media`, {
-      media_type: "REELS",
-      video_url: hosted.url,
-      caption: captionFor(post, "instagram"),
-      share_to_feed: "true",
-      access_token: s.token,
-    });
+    let container: string;
+    try {
+      log(`Sending the video to Instagram (@${s.username})`);
+      container = await createResumable(post, video, s);
+    } catch (direct) {
+      if (!r2.configured()) {
+        throw new Error(`${(direct as Error).message}. If Instagram won't take a direct upload for this account, set up the R2 fallback (README, 'Instagram setup') and post again.`);
+      }
+      log(`Direct upload didn't work (${(direct as Error).message}); using a temporary public link instead`);
+      hosted = await r2.putPublic(video);
+      ({ id: container } = await postForm<{ id: string }>(`${API}/${s.user_id}/media`, {
+        ...containerFields(post),
+        video_url: hosted.url,
+        access_token: s.token,
+      }));
+    }
     await waitUntilProcessed(container, s.token, log);
     return async () => {
       try {
@@ -110,6 +119,30 @@ export async function prepare(post: Post, log: (s: string) => void): Promise<() 
 
 export async function upload(post: Post, log: (s: string) => void): Promise<Posted> {
   return (await prepare(post, log))();
+}
+
+function containerFields(post: Post) {
+  return { media_type: "REELS", caption: captionFor(post, "instagram"), share_to_feed: "true" };
+}
+
+/** Creates the container with upload_type=resumable and sends the file to the rupload URL it returns. */
+async function createResumable(post: Post, video: string, s: Stored): Promise<string> {
+  const { id, uri } = await postForm<{ id: string; uri?: string }>(`${API}/${s.user_id}/media`, {
+    ...containerFields(post),
+    upload_type: "resumable",
+    access_token: s.token,
+  });
+  if (!uri) throw new Error("Instagram didn't return an upload link");
+  const size = statSync(video).size;
+  const res = await fetch(uri, {
+    method: "POST",
+    headers: { authorization: `OAuth ${s.token}`, offset: "0", file_size: String(size) },
+    body: Readable.toWeb(createReadStream(video)) as ReadableStream,
+    duplex: "half",
+  } as RequestInit);
+  const j = (await res.json().catch(() => ({}))) as { success?: boolean; message?: string; debug_info?: { message?: string } };
+  if (!res.ok || j.success === false) throw new Error(`Instagram refused the direct upload (${res.status}): ${j.debug_info?.message ?? j.message ?? "no details"}`);
+  return id;
 }
 
 async function containerStatus(id: string, token: string) {
