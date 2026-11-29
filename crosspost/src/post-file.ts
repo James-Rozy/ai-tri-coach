@@ -5,6 +5,7 @@
 //   PUBLISH_AT: 2026-11-22 09:00          (local time in CROSSPOST_TZ, or ISO with offset; omit to post now)
 //   PLATFORMS: youtube, instagram, tiktok
 //   TOPIC_TAG: #running                   (replaces #shorts on Instagram and TikTok)
+//   CAPTIONS: day1.srt                    (optional; uploaded as YouTube closed captions)
 //   TITLE: ...
 //   CAPTION:
 //   ...
@@ -16,13 +17,15 @@ import { dirname, resolve } from "node:path";
 export const PLATFORMS = ["youtube", "instagram", "tiktok"] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
-const FIELDS = ["VIDEO", "PUBLISH_AT", "PLATFORMS", "TOPIC_TAG", "TITLE", "CAPTION", "HASHTAGS"] as const;
+const FIELDS = ["VIDEO", "CAPTIONS", "PUBLISH_AT", "PLATFORMS", "TOPIC_TAG", "TITLE", "CAPTION", "HASHTAGS"] as const;
 type Field = (typeof FIELDS)[number];
 const FIELD_RE = new RegExp(`^(${FIELDS.join("|")}):\\s*(.*)$`);
 
 export interface Post {
   file: string;
   video: string;
+  /** SRT file for platform closed captions (not burned in). Empty when there is none. */
+  captions: string;
   publishAt: Date | null;
   platforms: Platform[];
   topicTag: string;
@@ -60,6 +63,7 @@ export function readPost(file: string, tz: string): Post {
   return {
     file: abs,
     video: f.VIDEO ? resolve(dirname(abs), f.VIDEO) : "",
+    captions: f.CAPTIONS ? resolve(dirname(abs), f.CAPTIONS) : "",
     publishAt: f.PUBLISH_AT ? parseWhen(f.PUBLISH_AT, tz) : null,
     platforms: platforms as Platform[],
     topicTag: f.TOPIC_TAG,

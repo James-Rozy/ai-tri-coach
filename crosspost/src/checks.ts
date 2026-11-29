@@ -2,7 +2,7 @@
 // matter at posting time: the video file, its shape and length, and the publish time.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { hashtagsFor, type Post } from "./post-file.ts";
 
 const FEED_CHARS = 125;
@@ -60,6 +60,11 @@ export function checkPosting(post: Post, now = new Date()): Check[] {
   if (post.publishAt) {
     const minutes = (post.publishAt.getTime() - now.getTime()) / 60000;
     checks.push(pass(true, minutes >= 15, `Publish time ${post.publishAt.toISOString()} is at least 15 min away`));
+  }
+
+  if (post.captions) {
+    const cues = existsSync(post.captions) ? readFileSync(post.captions, "utf8").match(/-->/g)?.length ?? 0 : -1;
+    checks.push(pass(true, cues > 0, cues < 0 ? `Captions file exists (${post.captions})` : `Captions: ${cues} cues`));
   }
 
   if (!post.video) return [...checks, pass(true, false, "VIDEO is set")];

@@ -6,7 +6,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { execFile } from "node:child_process";
-import { createReadStream, statSync } from "node:fs";
+import { createReadStream, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { readStore, requireEnv, writeStore } from "../config.ts";
@@ -16,11 +16,15 @@ import type { Posted } from "../ledger.ts";
 const SCOPES = [
   "https://www.googleapis.com/auth/youtube.upload",
   "https://www.googleapis.com/auth/youtube.readonly", // only to confirm which channel you signed in to
+  "https://www.googleapis.com/auth/youtube.force-ssl", // needed by captions.insert for closed captions
 ];
+const CAPTIONS_SCOPE = SCOPES[2];
 const SPORTS_CATEGORY = "17";
 
 interface Stored {
   refresh_token: string;
+  /** Scopes granted at login. Missing on tokens saved before captions support. */
+  scopes?: string[];
   channel: { id: string; title: string; handle: string };
 }
 
@@ -70,18 +74,20 @@ export async function login(): Promise<void> {
   });
   if (!tok.refresh_token) throw new Error("Google didn't return a refresh token. Remove the app's access at myaccount.google.com/permissions and run login again.");
   const channel = await myChannel(tok.access_token);
-  const file = writeStore("youtube", { refresh_token: tok.refresh_token, channel } satisfies Stored);
+  const scopes = tok.scope?.split(" ") ?? [];
+  const file = writeStore("youtube", { refresh_token: tok.refresh_token, scopes, channel } satisfies Stored);
+  if (!scopes.includes(CAPTIONS_SCOPE)) console.log("Note: captions access wasn't granted, so CAPTIONS files can't be uploaded. Run login again and tick every box.");
   console.log(`Signed in to YouTube channel "${channel.title}" (${channel.handle}). Token saved to ${file}`);
 }
 
-async function tokenRequest(body: Record<string, string>): Promise<{ access_token: string; refresh_token?: string }> {
+async function tokenRequest(body: Record<string, string>): Promise<{ access_token: string; refresh_token?: string; scope?: string }> {
   const res = await fetch("https://oauth2.googleapis.com/token", { method: "POST", body: new URLSearchParams(body) });
   const j = (await res.json()) as Record<string, string>;
   if (!res.ok) {
     if (j.error === "invalid_grant") throw new Error("YouTube sign-in expired or was revoked. Run: npm run crosspost -- login youtube");
     throw new Error(`Google token error ${res.status}: ${j.error_description ?? j.error}`);
   }
-  return j as unknown as { access_token: string; refresh_token?: string };
+  return j as unknown as { access_token: string; refresh_token?: string; scope?: string };
 }
 
 async function accessToken(): Promise<{ token: string; stored: Stored }> {
@@ -133,6 +139,10 @@ export function metadata(post: Post) {
 
 export async function upload(post: Post, log: (s: string) => void): Promise<Posted> {
   const { token, stored } = await accessToken();
+  // Check before uploading the video, so a missing permission never leaves a video without its captions.
+  if (post.captions && !stored.scopes?.includes(CAPTIONS_SCOPE)) {
+    throw new Error("Uploading captions needs one more YouTube permission. Run: npm run crosspost -- login youtube (then post again).");
+  }
   log(`Uploading to YouTube channel "${stored.channel.title}"`);
   const size = statSync(post.video).size;
   const type = post.video.toLowerCase().endsWith(".mov") ? "video/quicktime" : "video/mp4";
@@ -167,6 +177,15 @@ export async function upload(post: Post, log: (s: string) => void): Promise<Post
 
     if (!(res instanceof Error) && (res.status === 200 || res.status === 201)) {
       const video = (await res.json()) as { id: string };
+      if (post.captions) {
+        try {
+          await uploadCaptions(token, video.id, post.captions);
+          log("Closed captions added");
+        } catch (e) {
+          // The video is already up; say so plainly rather than failing the whole post.
+          log(`Video uploaded, but captions failed: ${(e as Error).message}. Add the SRT in YouTube Studio > Subtitles.`);
+        }
+      }
       return {
         id: video.id,
         url: `https://youtube.com/shorts/${video.id}`,
@@ -202,4 +221,21 @@ async function errorText(res: Response): Promise<string> {
   } catch {
     return text.slice(0, 300);
   }
+}
+
+/** Adds an SRT as the video's English closed-caption track (captions.insert, multipart upload). */
+export async function uploadCaptions(token: string, videoId: string, srtFile: string): Promise<void> {
+  const boundary = `crosspost${randomBytes(12).toString("hex")}`;
+  const meta = JSON.stringify({ snippet: { videoId, language: "en", name: "English", isDraft: false } });
+  const body = Buffer.concat([
+    Buffer.from(`--${boundary}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\ncontent-type: application/octet-stream\r\n\r\n`),
+    readFileSync(srtFile),
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+  const res = await fetch("https://www.googleapis.com/upload/youtube/v3/captions?uploadType=multipart&part=snippet", {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": `multipart/related; boundary=${boundary}` },
+    body,
+  });
+  if (!res.ok) throw new Error(`captions.insert ${res.status}: ${await errorText(res)}`);
 }

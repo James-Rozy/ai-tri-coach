@@ -10,10 +10,11 @@ Posts one vertical Short to YouTube Shorts, Instagram Reels and TikTok through t
 
 ## Each Short gets a `post.md`
 
-It uses the same `TITLE`, `CAPTION` and `HASHTAGS` blocks as the playbook's `copy.md`, so `check_short.py` reads it too. It adds four posting fields:
+It uses the same `TITLE`, `CAPTION` and `HASHTAGS` blocks as the playbook's `copy.md`, so `check_short.py` reads it too. It adds a few posting fields:
 
 ```
 VIDEO: day1_final.mp4                 # path relative to this file
+CAPTIONS: day1.srt                    # optional: uploaded as YouTube closed captions (not burned in)
 PUBLISH_AT: 2026-11-22 09:00          # Central time (CROSSPOST_TZ); leave it out to post right away
 PLATFORMS: youtube, instagram, tiktok
 TOPIC_TAG: #running                   # replaces #shorts on Instagram and TikTok
@@ -44,10 +45,12 @@ Once a Short is up, a `post.posted.json` file next to `post.md` records the link
 ## YouTube setup (one time, about 15 minutes)
 
 1. Go to [Google Cloud Console](https://console.cloud.google.com/), create a project (for example "Split Decisions poster"), and enable **YouTube Data API v3** under APIs & Services, Library.
-2. Under **OAuth consent screen**, pick **External** and fill in the app name and your email. Add the scopes `youtube.upload` and `youtube.readonly`.
+2. Under **OAuth consent screen**, pick **External** and fill in the app name and your email. Add the scopes `youtube.upload`, `youtube.readonly` and `youtube.force-ssl` (the last one is for closed captions).
 3. Set the consent screen's publishing status to **In production**. If you leave it in **Testing**, Google expires the sign-in every 7 days. Google will warn that the app is unverified when you sign in. That's expected for an app only you use: click **Advanced**, then **Go to (app name)**.
 4. Under **Credentials**, create an **OAuth client ID** of type **Desktop app**. Copy `.env.example` to `crosspost/.env` and paste the client ID and secret into it. That file is gitignored. Don't paste them in chat.
 5. Run `npm run crosspost -- login youtube`. When Google asks which account or channel to use, pick **Split Decisions** (@splitdecisionscoach), not your personal channel. The command prints the channel it signed in to, so check it says Split Decisions.
+
+`CAPTIONS` needs YouTube's `youtube.force-ssl` permission. If you signed in before captions support was added, `post` stops before uploading anything and asks you to run `login youtube` again. Instagram and TikTok captions are their own in-app auto captions, switched on when you post.
 
 The sign-in token is saved in `~/.config/split-decisions/crosspost/`, outside the repo and readable only by you.
 
