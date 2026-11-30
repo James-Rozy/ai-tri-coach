@@ -1,6 +1,7 @@
 import type { Posted } from "../ledger.ts";
 import type { Platform, Post } from "../post-file.ts";
 import * as instagram from "./instagram.ts";
+import * as tiktok from "./tiktok.ts";
 import * as youtube from "./youtube.ts";
 
 export interface Adapter {
@@ -14,6 +15,8 @@ export interface Adapter {
   prepare?: (post: Post, log: (s: string) => void) => Promise<() => Promise<Posted>>;
   /** Whether the platform holds the post and publishes it itself at PUBLISH_AT. */
   nativeScheduling: boolean;
+  /** Sends a draft you finish in the app (TikTok inbox), so there's nothing to hold until PUBLISH_AT. */
+  draftOnly?: boolean;
 }
 
 export const adapters: Record<Platform, Adapter> = {
@@ -26,9 +29,5 @@ export const adapters: Record<Platform, Adapter> = {
     prepare: instagram.prepare,
     nativeScheduling: false,
   },
-  tiktok: {
-    ready: false,
-    nativeScheduling: false,
-    notReady: "TikTok is planned after Instagram (Content Posting API; public posts need TikTok's app audit). Post it by hand for now.",
-  },
+  tiktok: { ready: true, login: tiktok.login, whoami: tiktok.whoami, upload: tiktok.upload, nativeScheduling: false, draftOnly: true },
 };

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Split Decisions cross-poster. Run from crosspost/:
 //   npm run crosspost -- check   <post.md>              copy + video + schedule checks, no network
-//   npm run crosspost -- post    <post.md> [--dry-run] [--wait] [--only youtube,instagram]
-//   npm run crosspost -- login   youtube|instagram
-//   npm run crosspost -- whoami  youtube|instagram
+//   npm run crosspost -- post    <post.md> [--dry-run] [--wait] [--only youtube,instagram,tiktok]
+//   npm run crosspost -- login   youtube|instagram|tiktok
+//   npm run crosspost -- whoami  youtube|instagram|tiktok
 
 import { checkCopy, checkPosting, feedPreview, printChecks } from "./checks.ts";
 import { TZ } from "./config.ts";
@@ -25,9 +25,9 @@ function keepAwake(): () => void {
 
 const USAGE = `Usage:
   npm run crosspost -- check  <post.md>
-  npm run crosspost -- post   <post.md> [--dry-run] [--wait] [--only youtube,instagram]
-  npm run crosspost -- login  <youtube|instagram>
-  npm run crosspost -- whoami <youtube|instagram>`;
+  npm run crosspost -- post   <post.md> [--dry-run] [--wait] [--only youtube,instagram,tiktok]
+  npm run crosspost -- login  <youtube|instagram|tiktok>
+  npm run crosspost -- whoami <youtube|instagram|tiktok>`;
 
 const fmtLocal = (d: Date) =>
   d.toLocaleString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
@@ -88,14 +88,15 @@ async function main(argv: string[]): Promise<number> {
       const log = (p: Platform) => (s: string) => console.log(`${p}: ${s}`);
       const done = (p: Platform, res: Posted, scheduled: boolean) => {
         record(post.file, p, res);
-        console.log(`${p}: ${scheduled ? `scheduled for ${fmtLocal(post.publishAt!)}` : "posted"} ${res.url}`);
+        if (adapters[p].draftOnly) console.log(`${p}: draft sent${post.publishAt ? `; post it from the app at ${fmtLocal(post.publishAt)}` : ""}`);
+        else console.log(`${p}: ${scheduled ? `scheduled for ${fmtLocal(post.publishAt!)}` : "posted"} ${res.url}`);
       };
       console.log("");
       for (const p of targets) {
         const a = adapters[p];
         if (ledger[p]) { console.log(`${p}: already posted ${ledger[p]!.url}, skipping`); continue; }
         if (!a.ready || !a.upload) { console.log(`${p}: skipped. ${a.notReady}`); continue; }
-        const holdUntilTime = future && !a.nativeScheduling;
+        const holdUntilTime = future && !a.nativeScheduling && !a.draftOnly;
         if (holdUntilTime && !wait) {
           console.log(`${p}: not posted yet. It can't schedule ahead, so either run this again with --wait (keeps running and posts at ${fmtLocal(post.publishAt!)}) or run it again after that time.`);
           continue;
