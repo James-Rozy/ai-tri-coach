@@ -128,7 +128,7 @@ const sportColor = sportVar;
     .review [data-status='missed'] .status { color: var(--accent); }
     .review [data-status='missed'] .status::before { background: var(--accent); }
     .review [data-status='missed'] .session { text-decoration: line-through; text-decoration-color: var(--accent); color: var(--ink-muted); }
-    .review [data-status='extra'] .status { color: var(--ink-muted); }
+    .review [data-status='extra'] .status, .review [data-status='pending'] .status { color: var(--ink-muted); }
     .review [data-status='extra'] .status::before { background: transparent; outline: 1px solid var(--ink-muted); outline-offset: -1px; }
 
     @media (width < 32rem) {

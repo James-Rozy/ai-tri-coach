@@ -18,7 +18,7 @@ export const sessionCount = (w: Week) => w.plan.filter((p) => !['Rest', 'Travel'
 export const missedCount = (w: Week) => w.review?.items.filter((i) => i.status === 'missed').length ?? 0;
 
 export const statusLabel: Record<ReviewItem['status'], string> = {
-  done: 'Done', missed: 'Missed', swapped: 'Swapped', extra: 'Extra', rest: 'Rest',
+  done: 'Done', missed: 'Missed', swapped: 'Swapped', extra: 'Extra', rest: 'Rest', pending: 'Pending',
 };
 
 // "70′/70′" when a planned session happened, otherwise whichever number exists.

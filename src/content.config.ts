@@ -64,7 +64,7 @@ const weeks = defineCollection({
             session: z.string(),
             minutes: z.number().optional(),
             actualMinutes: z.number().optional(),
-            status: z.enum(['done', 'missed', 'swapped', 'extra', 'rest']),
+            status: z.enum(['done', 'missed', 'swapped', 'extra', 'rest', 'pending']),
             note: z.string().optional(),
           }),
         ),
