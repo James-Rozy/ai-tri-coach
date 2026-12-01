@@ -1,0 +1,78 @@
+---
+import LegalPage from '../components/LegalPage.astro';
+const contact = 'newsletter@splitdecisionscoach.com';
+---
+<LegalPage
+  title="Privacy Policy"
+  description="What Split Decisions collects (very little), why, and how to get it deleted. Covers the website, the newsletter and the posting tool I use for my own videos."
+  updated="December 1, 2026"
+>
+  <p>
+    Split Decisions is a one-person project run by James Rozy in Chicago, Illinois. This page covers
+    splitdecisionscoach.com, the newsletter, and Split Decisions Crosspost, the small tool I use to post my own videos to
+    YouTube, Instagram and TikTok. The short version: I collect as little as I can, I don’t sell anything about you, and
+    you can ask me to delete it at any time.
+  </p>
+
+  <h2>The website</h2>
+  <p>
+    You can read every page without an account. The site doesn’t use advertising or tracking cookies. It’s hosted on
+    Cloudflare, which keeps standard server logs (such as IP address, browser and the page requested) to run and protect
+    the site. If I turn on Cloudflare Web Analytics, it counts visits without cookies and without identifying you.
+  </p>
+
+  <h2>The newsletter</h2>
+  <ul>
+    <li><strong>What I collect:</strong> your email address, and only if you type it into a signup form and confirm it from the email I send.</li>
+    <li><strong>What it’s for:</strong> sending you the Split Decisions newsletter. Nothing else.</li>
+    <li><strong>Who handles it:</strong> emails are sent and your address is stored by <a href="https://resend.com/legal/privacy-policy">Resend</a>.</li>
+    <li><strong>Leaving:</strong> every email has a one-click unsubscribe link. To have your address deleted completely, email me.</li>
+  </ul>
+
+  <h2>Split Decisions Crosspost</h2>
+  <p>
+    Crosspost is a private tool that runs on my own computer. It is only used to publish videos to the Split Decisions
+    accounts I own (@splitdecisionscoach). It isn’t offered to the public, and no one else can sign in to it.
+  </p>
+  <ul>
+    <li>
+      <strong>What it accesses:</strong> through the official YouTube Data API, Instagram Graph API and TikTok Content
+      Posting API, it reads my own account’s basic profile (name and handle, to confirm it’s the right account) and
+      uploads videos, titles, descriptions and caption files that I choose.
+    </li>
+    <li>
+      <strong>Where it’s kept:</strong> the sign-in tokens these services issue are stored only on my computer, readable
+      only by my user account. They aren’t sent to any server of mine or shared with anyone.
+    </li>
+    <li><strong>What it doesn’t do:</strong> it doesn’t read other people’s accounts, comments, messages or followers, and it doesn’t sell or share any data.</li>
+    <li>
+      <strong>Revoking access:</strong> access can be removed at any time from each service’s settings, for example
+      Google’s <a href="https://myaccount.google.com/permissions">third-party access page</a>, Instagram’s Apps and
+      Websites settings, or TikTok’s Manage app permissions.
+    </li>
+  </ul>
+  <p>
+    Crosspost uses YouTube API Services. By using YouTube you agree to the
+    <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>, and Google’s handling of data is covered by the
+    <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.
+  </p>
+
+  <h2>Social platforms</h2>
+  <p>
+    When you watch, like or comment on my videos on YouTube, Instagram or TikTok, that happens on their platforms under
+    their own privacy policies. I can see what those platforms show any channel owner, such as public comments and
+    aggregate view counts.
+  </p>
+
+  <h2>Kids</h2>
+  <p>The site and newsletter aren’t meant for children under 13, and I don’t knowingly collect their information.</p>
+
+  <h2>Your choices</h2>
+  <p>
+    You can ask what I have about you, ask me to correct it, or ask me to delete it. Email
+    <a href={`mailto:${contact}`}>{contact}</a> and I’ll take care of it within 30 days.
+  </p>
+
+  <h2>Changes</h2>
+  <p>If this policy changes, I’ll update it here and change the date at the top.</p>
+</LegalPage>

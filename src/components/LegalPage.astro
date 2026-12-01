@@ -1,0 +1,30 @@
+---
+// Shared frame for the plain-language legal pages (/privacy/, /terms/).
+import Base from '../layouts/Base.astro';
+
+interface Props {
+  title: string;
+  description: string;
+  updated: string;
+}
+const { title, description, updated } = Astro.props;
+---
+<Base title={title} description={description}>
+  <article class="wrap section legal stack">
+    <p class="label">Last updated <span class="mono">{updated}</span></p>
+    <h1>{title}</h1>
+    <slot />
+  </article>
+</Base>
+
+<style>
+  @layer components {
+    .legal { --stack-gap: var(--space-s); max-inline-size: 44rem; padding-block-end: var(--space-xl); }
+    .legal :global(h2) { margin-block-start: var(--space-l); }
+    .legal :global(p),
+    .legal :global(li) { color: var(--ink-muted); }
+    .legal :global(a) { color: var(--ink); }
+    .legal :global(strong) { color: var(--ink); }
+    .legal :global(ul) { padding-inline-start: 1.2em; display: grid; gap: 0.4em; }
+  }
+</style>
