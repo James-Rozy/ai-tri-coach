@@ -87,7 +87,7 @@ The tool sends the video straight to Instagram first. Meta's docs list that dire
 
 TikTok's API needs a registered developer app. Public posting needs TikTok's audit, so the tool uses the inbox route: the video lands in your TikTok inbox as a draft and you tap Post in the app.
 
-1. Sign in at developers.tiktok.com with any account, then Manage apps > **Connect an app**. Name it "Split Decisions Crosspost", category Entertainment or Lifestyle, a 1024x1024 icon (the SD logo), a one-line description.
+1. Sign in at developers.tiktok.com and open **Developer Portal**. Apps now live inside an organization, so the first time you'll see "My organizations" with nothing in it: click **Create an organization** and name it "Split Decisions". Then open the organization and create an app inside it. Name the app "Split Decisions Crosspost", category Entertainment or Lifestyle, a 1024x1024 icon (the SD logo), a one-line description.
 2. Platform: **Desktop**, with the website `https://splitdecisionscoach.com`. TikTok also wants Terms of Service and Privacy Policy URLs on that site and asks you to verify the domain (needed for the Content Posting API, even in sandbox).
 3. **Add products**: Login Kit and Content Posting API (leave Direct Post off). Under Login Kit, add the redirect URI `http://127.0.0.1:3455/callback/` exactly. Scopes: `user.info.basic`, `video.upload`.
 4. Switch the toggle by the app name to **Sandbox** > Create Sandbox, then Sandbox settings > Target users > Add account, and sign in as @splitdecisionscoach. This lets the app work for your account without TikTok's review. If the sandbox refuses `video.upload`, submit the app for review with a short screen recording of the flow.
