@@ -1,4 +1,5 @@
 import Toybox.Activity;
+import Toybox.Application;
 import Toybox.Lang;
 import Toybox.Time;
 import Toybox.Time.Gregorian;
@@ -9,8 +10,9 @@ const SPORT_SWIM = 0;
 const SPORT_BIKE = 1;
 const SPORT_RUN = 2;
 
-// This week's swim, bike and run, Monday to now, from activities recorded on the watch.
-// Anything logged elsewhere (like polo added by hand on Strava) won't show up.
+// This week's swim, bike and run, Monday to now. Counts activities recorded on the watch,
+// plus anything Intervals.icu has (like Zwift rides) when an Intervals key is set.
+// Polo and other manual Strava entries still won't count.
 class TrainingWeek {
 
     var meters as Array<Float> = [0.0, 0.0, 0.0] as Array<Float>;
@@ -26,6 +28,7 @@ class TrainingWeek {
         seconds = [0, 0, 0] as Array<Number>;
         dayMask = [0, 0, 0, 0, 0, 0, 0] as Array<Number>;
         if (!(UserProfile has :getUserActivityHistory)) {
+            mergeIntervals();
             return;
         }
         var weekStart = mondayStart();
@@ -47,6 +50,40 @@ class TrainingWeek {
                 }
             }
             activity = history.next();
+        }
+        mergeIntervals();
+    }
+
+    // Intervals.icu also has the watch's activities once they sync, so take the larger
+    // total per sport rather than adding. A just-finished watch activity still counts
+    // before it syncs, and a Zwift ride counts once Zwift uploads it.
+    private function mergeIntervals() as Void {
+        var data = Application.Storage.getValue("intervals");
+        if (!(data instanceof Dictionary)) {
+            return;
+        }
+        var week = data["week"];
+        if (!(week instanceof String) || !week.equals(IntervalsService.mondayString())) {
+            return;
+        }
+        var m = data["m"];
+        var s = data["s"];
+        var d = data["d"];
+        if (!(m instanceof Array) || !(s instanceof Array) || !(d instanceof Array)) {
+            return;
+        }
+        for (var i = 0; i < 3; i++) {
+            if (m[i] instanceof Number && (m[i] as Number).toFloat() > meters[i]) {
+                meters[i] = (m[i] as Number).toFloat();
+            }
+            if (s[i] instanceof Number && (s[i] as Number) > seconds[i]) {
+                seconds[i] = s[i] as Number;
+            }
+        }
+        for (var day = 0; day < 7 && day < d.size(); day++) {
+            if (d[day] instanceof Number) {
+                dayMask[day] = dayMask[day] | (d[day] as Number);
+            }
         }
     }
 

@@ -5,4 +5,5 @@
     <string id="RunTargetTitle">Weekly run target (minutes)</string>
     <string id="RaceDateTitle">Race date (YYYY-MM-DD)</string>
     <string id="RaceLabelTitle">Countdown label (after "DAYS UNTIL")</string>
+    <string id="IntervalsApiKeyTitle">Intervals.icu API key (counts Zwift rides)</string>
 </strings>

@@ -11,7 +11,15 @@ A Connect IQ watch face for the Garmin Fēnix 9 Pro 47mm (454×454 AMOLED), laid
 
 **Always-on:** the panel outline, the time and the date only, dimmed. Every other pixel row is blacked out, alternating each minute, so no pixel stays lit for more than a minute (Garmin's AMOLED burn-in rule). Nothing drifts, so the time stays put when the watch wakes.
 
-The rings count activities recorded on the watch since Monday. Anything logged elsewhere, like polo added by hand on Strava, won't count.
+The rings count this week's swims, rides and runs since Monday. On its own the face only sees activities the watch recorded. With an Intervals.icu API key it also checks Intervals.icu through your phone every 15 minutes, so rides recorded by Zwift count too. Polo and other activities added by hand on Strava still won't count, because Intervals.icu can't share Strava's activities.
+
+## Counting Zwift rides (Intervals.icu)
+
+1. In Intervals.icu go to **Settings → Developer Settings** and copy your API key.
+2. **Sideloaded face:** paste the key into `source/IntervalsKey.mc`, then run `git update-index --skip-worktree watchface/source/IntervalsKey.mc` so git never commits it, and build again. **From the Connect IQ Store:** paste it into the "Intervals.icu API key" setting instead.
+3. Your phone needs Garmin Connect running and Bluetooth on. A new ride shows up within about 15 minutes of Zwift uploading it.
+
+The face takes the larger total per sport from the watch and from Intervals.icu rather than adding them, since Intervals.icu also gets the watch's activities. In the simulator, **Simulation → Background Events → Temporal Event** runs the fetch right away.
 
 ## Settings
 
@@ -22,6 +30,7 @@ Garmin Connect app → the watch → Watch Faces → Split Decisions → Setting
 | Weekly swim / bike / run target (minutes) | 80 / 180 / 150 |
 | Race date (YYYY-MM-DD) | 2027-09-19 (placeholder; the 2027 date isn't confirmed) |
 | Countdown label (after "DAYS UNTIL") | RACE |
+| Intervals.icu API key | empty (only watch-recorded activities count) |
 
 ## Run it in the simulator
 
