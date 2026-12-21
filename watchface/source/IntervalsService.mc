@@ -13,6 +13,9 @@ import Toybox.Time.Gregorian;
 (:background)
 class IntervalsService extends System.ServiceDelegate {
 
+    private var _auth as String = "";
+    private var _result as Dictionary? = null;
+
     function initialize() {
         ServiceDelegate.initialize();
     }
@@ -24,7 +27,7 @@ class IntervalsService extends System.ServiceDelegate {
             return;
         }
         var monday = IntervalsService.mondayString();
-        var auth = StringUtil.convertEncodedString("API_KEY:" + key, {
+        _auth = StringUtil.convertEncodedString("API_KEY:" + key, {
             :fromRepresentation => StringUtil.REPRESENTATION_STRING_PLAIN_TEXT,
             :toRepresentation => StringUtil.REPRESENTATION_STRING_BASE64
         }) as String;
@@ -37,11 +40,56 @@ class IntervalsService extends System.ServiceDelegate {
             },
             {
                 :method => Communications.HTTP_REQUEST_METHOD_GET,
-                :headers => { "Authorization" => "Basic " + auth },
+                :headers => { "Authorization" => "Basic " + _auth },
                 :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
             },
             method(:onResponse)
         );
+    }
+
+    // Second request: the week's planned workouts, so each ring fills toward that
+    // sport's planned time. Without it the face falls back to the target settings.
+    private function requestPlan(monday as String) as Void {
+        Communications.makeWebRequest(
+            "https://intervals.icu/api/v1/athlete/0/events",
+            {
+                "oldest" => monday,
+                "newest" => IntervalsService.sundayString(),
+                "category" => "WORKOUT",
+                "fields" => "type,moving_time"
+            },
+            {
+                :method => Communications.HTTP_REQUEST_METHOD_GET,
+                :headers => { "Authorization" => "Basic " + _auth },
+                :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
+            },
+            method(:onPlan)
+        );
+    }
+
+    function onPlan(code as Number, data) as Void {
+        var result = _result;
+        if (result == null) {
+            Background.exit(null);
+            return;
+        }
+        if (code == 200 && data instanceof Array) {
+            var planned = [0, 0, 0];
+            var list = data as Array;
+            for (var i = 0; i < list.size(); i++) {
+                var e = list[i];
+                if (!(e instanceof Dictionary)) {
+                    continue;
+                }
+                var sport = IntervalsService.sportIndex(e["type"]);
+                var time = e["moving_time"];
+                if (sport >= 0 && (time instanceof Number || time instanceof Float || time instanceof Double)) {
+                    planned[sport] += time.toNumber();
+                }
+            }
+            result["p"] = planned;
+        }
+        Background.exit(result);
     }
 
     function onResponse(code as Number, data) as Void {
@@ -80,7 +128,8 @@ class IntervalsService extends System.ServiceDelegate {
                 }
             }
         }
-        Background.exit({ "week" => monday, "m" => meters, "s" => seconds, "d" => days });
+        _result = { "week" => monday, "m" => meters, "s" => seconds, "d" => days };
+        requestPlan(monday);
     }
 
     // The setting wins; the key pasted into IntervalsKey.mc is the fallback.
@@ -99,10 +148,19 @@ class IntervalsService extends System.ServiceDelegate {
 
     // This week's Monday as YYYY-MM-DD, local time.
     static function mondayString() as String {
+        return IntervalsService.weekDayString(0);
+    }
+
+    static function sundayString() as String {
+        return IntervalsService.weekDayString(6);
+    }
+
+    // A day of this week (0 Monday to 6 Sunday) as YYYY-MM-DD, local time.
+    static function weekDayString(offset as Number) as String {
         var info = Gregorian.info(Time.now(), Time.FORMAT_SHORT);
         var back = ((info.day_of_week as Number) + 5) % 7;
-        var monday = Time.today().subtract(new Time.Duration(back * Gregorian.SECONDS_PER_DAY));
-        var m = Gregorian.info(monday, Time.FORMAT_SHORT);
+        var day = Time.today().add(new Time.Duration((offset - back) * Gregorian.SECONDS_PER_DAY));
+        var m = Gregorian.info(day, Time.FORMAT_SHORT);
         return Lang.format("$1$-$2$-$3$", [
             m.year, (m.month as Number).format("%02d"), (m.day as Number).format("%02d")
         ]);

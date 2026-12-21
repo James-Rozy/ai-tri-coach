@@ -3,7 +3,7 @@
 A Connect IQ watch face for the Garmin Fēnix 9 Pro 47mm (454×454 AMOLED), laid out like a digital sports watch from James's sketch, in the site's Race Timing colors. The design is the [mockup](https://claude.ai/artifact/HjvifodYnxCwp42sEF1FZk); the code follows its pixel positions.
 
 - **LCD panel (center):** a bordered panel with the day of the week (plain bold type) and the date (month-day, in a darker inset box) on top, then the time, AM/PM and amber seconds. Unlit segments show faintly behind the digits.
-- **Sport rings (top):** swim, bike and run. Each ring fills from 12 o'clock toward that sport's weekly time target. Inside are the icon, the week's distance and the week's time.
+- **Sport rings (top):** swim, bike and run. Each ring fills from 12 o'clock toward that sport's planned time this week in Intervals.icu (with an API key), or toward the weekly target setting without one. A sport with nothing planned stays empty until you do some, then shows full. Inside are the icon, the week's distance and the week's time.
 - **Left:** phone connected, do not disturb, alarm set. Lit when on, faint when off.
 - **Right:** a wind dial (the arrow points where the wind is blowing) with its speed, then an icon for the current conditions over the temperature.
 - **Under the panel:** steps starting at the panel's left edge across its left half, then watch battery from the middle and heart rate ending at the panel's right edge, a quarter each.
@@ -11,7 +11,7 @@ A Connect IQ watch face for the Garmin Fēnix 9 Pro 47mm (454×454 AMOLED), laid
 
 **Always-on:** the panel outline, the time and the date only, dimmed. Every other pixel row is blacked out, alternating each minute, so no pixel stays lit for more than a minute (Garmin's AMOLED burn-in rule). Nothing drifts, so the time stays put when the watch wakes.
 
-The rings count this week's swims, rides and runs since Monday. On its own the face only sees activities the watch recorded. With an Intervals.icu API key it also checks Intervals.icu through your phone every 15 minutes, so rides recorded by Zwift count too. Polo and other activities added by hand on Strava still won't count, because Intervals.icu can't share Strava's activities.
+The rings count this week's swims, rides and runs since Monday. On its own the face only sees activities the watch recorded. With an Intervals.icu API key it also checks Intervals.icu through your phone every 15 minutes, so rides recorded by Zwift count too, and the rings fill toward the week's planned workouts. Polo and other activities added by hand on Strava still won't count, because Intervals.icu can't share Strava's activities.
 
 ## Counting Zwift rides (Intervals.icu)
 
@@ -27,7 +27,7 @@ Garmin Connect app → the watch → Watch Faces → Split Decisions → Setting
 
 | Setting | Default |
 | --- | --- |
-| Weekly swim / bike / run target (minutes) | 80 / 180 / 150 |
+| Weekly swim / bike / run target (minutes), used when there's no Intervals.icu plan | 80 / 180 / 150 |
 | Race date (YYYY-MM-DD) | 2027-09-19 (placeholder; the 2027 date isn't confirmed) |
 | Countdown label (after "DAYS UNTIL") | RACE |
 | Intervals.icu API key | empty (only watch-recorded activities count) |

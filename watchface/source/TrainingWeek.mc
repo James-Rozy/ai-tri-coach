@@ -19,6 +19,8 @@ class TrainingWeek {
     var seconds as Array<Number> = [0, 0, 0] as Array<Number>;
     // One entry per day, Monday first. Bit 0 swim, bit 1 bike, bit 2 run.
     var dayMask as Array<Number> = [0, 0, 0, 0, 0, 0, 0] as Array<Number>;
+    // This week's planned minutes per sport from Intervals.icu, or null without it.
+    var plannedMinutes as Array<Number>? = null;
 
     function initialize() {
     }
@@ -27,6 +29,7 @@ class TrainingWeek {
         meters = [0.0, 0.0, 0.0] as Array<Float>;
         seconds = [0, 0, 0] as Array<Number>;
         dayMask = [0, 0, 0, 0, 0, 0, 0] as Array<Number>;
+        plannedMinutes = null;
         if (!(UserProfile has :getUserActivityHistory)) {
             mergeIntervals();
             return;
@@ -78,6 +81,19 @@ class TrainingWeek {
             }
             if (s[i] instanceof Number && (s[i] as Number) > seconds[i]) {
                 seconds[i] = s[i] as Number;
+            }
+        }
+        var p = data["p"];
+        if (p instanceof Array && p.size() == 3) {
+            plannedMinutes = [0, 0, 0] as Array<Number>;
+            for (var i = 0; i < 3; i++) {
+                if (p[i] instanceof Number) {
+                    plannedMinutes[i] = (p[i] as Number) / 60;
+                }
+            }
+            // A week with nothing planned at all falls back to the target settings.
+            if (plannedMinutes[0] + plannedMinutes[1] + plannedMinutes[2] == 0) {
+                plannedMinutes = null;
             }
         }
         for (var day = 0; day < 7 && day < d.size(); day++) {
