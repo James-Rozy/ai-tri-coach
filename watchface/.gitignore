@@ -2,3 +2,9 @@ bin/
 *.prg
 *.iq
 developer_key*
+# Build leftovers. Some hold the compiled code, so they can include your Intervals.icu key.
+gen/
+mir/
+internal-mir/
+*.prg.debug.xml
+*-settings.json

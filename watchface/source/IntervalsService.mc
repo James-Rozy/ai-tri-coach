@@ -2,6 +2,7 @@ import Toybox.Application;
 import Toybox.Background;
 import Toybox.Communications;
 import Toybox.Lang;
+import Toybox.PersistedContent;
 import Toybox.StringUtil;
 import Toybox.System;
 import Toybox.Time;
@@ -67,7 +68,8 @@ class IntervalsService extends System.ServiceDelegate {
         );
     }
 
-    function onPlan(code as Number, data) as Void {
+    function onPlan(code as Number, response as Null or Dictionary or String or PersistedContent.Iterator) as Void {
+        var data = response as Object or Null;
         var result = _result;
         if (result == null) {
             Background.exit(null);
@@ -92,7 +94,9 @@ class IntervalsService extends System.ServiceDelegate {
         Background.exit(result);
     }
 
-    function onResponse(code as Number, data) as Void {
+    function onResponse(code as Number, response as Null or Dictionary or String or PersistedContent.Iterator) as Void {
+        // The SDK's callback type leaves out Array, which is what a JSON list arrives as.
+        var data = response as Object or Null;
         if (code != 200 || !(data instanceof Array)) {
             Background.exit(null);
             return;
