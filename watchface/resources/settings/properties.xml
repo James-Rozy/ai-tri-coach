@@ -7,4 +7,6 @@
     <property id="RaceDate" type="string">2027-09-19</property>
     <!-- The words after "DAYS UNTIL" on the bottom bezel. -->
     <property id="RaceLabel" type="string">RACE</property>
+    <!-- Intervals.icu API key (Settings > Developer Settings). Lets Zwift rides count. -->
+    <property id="IntervalsApiKey" type="string"></property>
 </properties>

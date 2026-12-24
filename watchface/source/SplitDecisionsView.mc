@@ -209,7 +209,7 @@ class SplitDecisionsView extends WatchUi.WatchFace {
     }
 
     // Swim, bike and run rings over the panel. Each fills from 12 o'clock toward that sport's
-    // weekly time target; inside are the icon, the week's distance and the week's time.
+    // planned time this week (or the target setting without Intervals.icu); inside are the icon, the week's distance and the week's time.
     private function drawSportRings(dc as Graphics.Dc) as Void {
         var statute = System.getDeviceSettings().distanceUnits == System.UNIT_STATUTE;
         for (var i = 0; i < 3; i++) {
@@ -220,10 +220,11 @@ class SplitDecisionsView extends WatchUi.WatchFace {
             dc.drawCircle(rx, ry, sz(RING_R));
             var minutes = _week.seconds[i] / 60;
             var target = targetMinutes(i);
-            if (minutes >= target) {
+            // A sport with nothing planned stays empty until you do some, then shows full.
+            if (minutes > 0 && minutes >= target) {
                 dc.setColor(SPORT_COLORS[i], Graphics.COLOR_TRANSPARENT);
                 dc.drawCircle(rx, ry, sz(RING_R));
-            } else if (minutes > 0) {
+            } else if (minutes > 0 && target > 0) {
                 drawArcAt(dc, rx, ry, sz(RING_R), 0.0, 360.0 * minutes / target, SPORT_COLORS[i], 7);
             }
 
@@ -439,7 +440,12 @@ class SplitDecisionsView extends WatchUi.WatchFace {
         return "--";
     }
 
+    // This week's planned minutes from Intervals.icu when there are any, else the setting.
     private function targetMinutes(sport as Number) as Number {
+        var planned = _week.plannedMinutes;
+        if (planned != null) {
+            return planned[sport];
+        }
         var value = Application.Properties.getValue(TARGET_KEYS[sport]);
         return (value instanceof Number && value > 0) ? value : DEFAULT_TARGETS[sport];
     }
