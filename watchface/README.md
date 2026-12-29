@@ -19,6 +19,8 @@ The rings count this week's swims, rides and runs since Monday. On its own the f
 2. **Sideloaded face:** paste the key into `source/IntervalsKey.mc`, then run `git update-index --skip-worktree watchface/source/IntervalsKey.mc` so git never commits it, and build again. **From the Connect IQ Store:** paste it into the "Intervals.icu API key" setting instead.
 3. Your phone needs Garmin Connect running and Bluetooth on. A new ride shows up within about 15 minutes of Zwift uploading it.
 
+If the week hasn't synced in the last 12 hours, a small line above the rings says so: **SYNCING** means no reply yet, and **SYNC ERROR** gives the code. 401 is a wrong API key, -104 means the phone isn't connected, and other negative numbers are [Connect IQ's own](https://developer.garmin.com/connect-iq/api-docs/Toybox/Communications.html). It disappears after the next good sync.
+
 The face takes the larger total per sport from the watch and from Intervals.icu rather than adding them, since Intervals.icu also gets the watch's activities. In the simulator, **Simulation → Background Events → Temporal Event** runs the fetch right away.
 
 ## Settings

@@ -24,10 +24,21 @@ class SplitDecisionsApp extends Application.AppBase {
 
     // This week's totals from Intervals.icu. The face merges them with the watch's own.
     function onBackgroundData(data as Application.PersistableType) as Void {
-        if (data instanceof Dictionary) {
-            Application.Storage.setValue("intervals", data);
-            WatchUi.requestUpdate();
+        if (!(data instanceof Dictionary)) {
+            return;
         }
+        if (data["week"] == null) {
+            Application.Storage.setValue("syncError", data["e"] as Application.PropertyValueType);
+        } else {
+            // Keep the last plan if only the plan request failed.
+            var old = Application.Storage.getValue("intervals");
+            if (data["p"] == null && old instanceof Dictionary && old["p"] != null && data["week"].equals(old["week"])) {
+                data["p"] = old["p"];
+            }
+            Application.Storage.setValue("intervals", data);
+            Application.Storage.deleteValue("syncError");
+        }
+        WatchUi.requestUpdate();
     }
 
     // Targets, the race and the Intervals key can change from Garmin Connect while the face is running.
@@ -42,10 +53,14 @@ class SplitDecisionsApp extends Application.AppBase {
             return;
         }
         if (IntervalsService.apiKey().length() > 0) {
-            Background.registerForTemporalEvent(new Time.Duration(15 * 60));
+            // The face restarts often, and registering again could keep pushing the next sync back.
+            if (Background.getTemporalEventRegisteredTime() == null) {
+                Background.registerForTemporalEvent(new Time.Duration(15 * 60));
+            }
         } else {
             Background.deleteTemporalEvent();
             Application.Storage.deleteValue("intervals");
+            Application.Storage.deleteValue("syncError");
         }
     }
 }

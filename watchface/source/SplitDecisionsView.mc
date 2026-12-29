@@ -150,6 +150,10 @@ class SplitDecisionsView extends WatchUi.WatchFace {
         }
 
         drawSportRings(dc);
+        // Only there when Intervals.icu hasn't synced, so missing rides have an explanation.
+        if (_week.syncNote != null) {
+            drawBaseline(dc, x(227), y(40), _small, _week.syncNote, COLOR_ACCENT, Graphics.TEXT_JUSTIFY_CENTER);
+        }
         drawStatus(dc, settings);
         drawWeather(dc, conditions, settings);
         drawReadouts(dc);

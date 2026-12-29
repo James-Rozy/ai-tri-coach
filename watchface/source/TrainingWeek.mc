@@ -21,6 +21,8 @@ class TrainingWeek {
     var dayMask as Array<Number> = [0, 0, 0, 0, 0, 0, 0] as Array<Number>;
     // This week's planned minutes per sport from Intervals.icu, or null without it.
     var plannedMinutes as Array<Number>? = null;
+    // What to show when Intervals.icu hasn't synced lately, or null when all is well.
+    var syncNote as String? = null;
 
     function initialize() {
     }
@@ -30,6 +32,7 @@ class TrainingWeek {
         seconds = [0, 0, 0] as Array<Number>;
         dayMask = [0, 0, 0, 0, 0, 0, 0] as Array<Number>;
         plannedMinutes = null;
+        syncNote = IntervalsService.apiKey().length() > 0 ? findSyncNote() : null;
         if (!(UserProfile has :getUserActivityHistory)) {
             mergeIntervals();
             return;
@@ -55,6 +58,19 @@ class TrainingWeek {
             activity = history.next();
         }
         mergeIntervals();
+    }
+
+    // Quiet if this week synced in the last 12 hours, so a night away from the phone is fine.
+    private function findSyncNote() as String? {
+        var data = Application.Storage.getValue("intervals");
+        if (data instanceof Dictionary && IntervalsService.mondayString().equals(data["week"])) {
+            var synced = data["t"];
+            if (synced instanceof Number && Time.now().value() - synced < 12 * Gregorian.SECONDS_PER_HOUR) {
+                return null;
+            }
+        }
+        var error = Application.Storage.getValue("syncError");
+        return error instanceof Number ? "SYNC ERROR " + error : "SYNCING";
     }
 
     // Intervals.icu also has the watch's activities once they sync, so take the larger

@@ -42,7 +42,7 @@ class IntervalsService extends System.ServiceDelegate {
             {
                 :method => Communications.HTTP_REQUEST_METHOD_GET,
                 :headers => { "Authorization" => "Basic " + _auth },
-                :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
+                :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_TEXT_PLAIN
             },
             method(:onResponse)
         );
@@ -62,31 +62,25 @@ class IntervalsService extends System.ServiceDelegate {
             {
                 :method => Communications.HTTP_REQUEST_METHOD_GET,
                 :headers => { "Authorization" => "Basic " + _auth },
-                :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
+                :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_TEXT_PLAIN
             },
             method(:onPlan)
         );
     }
 
     function onPlan(code as Number, response as Null or Dictionary or String or PersistedContent.Iterator) as Void {
-        var data = response as Object or Null;
         var result = _result;
         if (result == null) {
-            Background.exit(null);
+            Background.exit({ "e" => code });
             return;
         }
-        if (code == 200 && data instanceof Array) {
+        if (code == 200 && response instanceof String) {
             var planned = [0, 0, 0];
-            var list = data as Array;
+            var list = IntervalsService.records(response);
             for (var i = 0; i < list.size(); i++) {
-                var e = list[i];
-                if (!(e instanceof Dictionary)) {
-                    continue;
-                }
-                var sport = IntervalsService.sportIndex(e["type"]);
-                var time = e["moving_time"];
-                if (sport >= 0 && (time instanceof Number || time instanceof Float || time instanceof Double)) {
-                    planned[sport] += time.toNumber();
+                var sport = IntervalsService.sportIndex(IntervalsService.field(list[i], "type"));
+                if (sport >= 0) {
+                    planned[sport] += IntervalsService.numberField(list[i], "moving_time");
                 }
             }
             result["p"] = planned;
@@ -95,10 +89,9 @@ class IntervalsService extends System.ServiceDelegate {
     }
 
     function onResponse(code as Number, response as Null or Dictionary or String or PersistedContent.Iterator) as Void {
-        // The SDK's callback type leaves out Array, which is what a JSON list arrives as.
-        var data = response as Object or Null;
-        if (code != 200 || !(data instanceof Array)) {
-            Background.exit(null);
+        if (code != 200 || !(response instanceof String)) {
+            // The face shows this code, since nothing else on the watch would.
+            Background.exit({ "e" => code });
             return;
         }
         var monday = IntervalsService.mondayString();
@@ -106,34 +99,68 @@ class IntervalsService extends System.ServiceDelegate {
         var meters = [0, 0, 0];
         var seconds = [0, 0, 0];
         var days = [0, 0, 0, 0, 0, 0, 0];
-        var list = data as Array;
+        var list = IntervalsService.records(response);
         for (var i = 0; i < list.size(); i++) {
-            var a = list[i];
-            if (!(a instanceof Dictionary)) {
-                continue;
-            }
-            var sport = IntervalsService.sportIndex(a["type"]);
+            var sport = IntervalsService.sportIndex(IntervalsService.field(list[i], "type"));
             if (sport < 0) {
                 continue;
             }
-            var dist = a["distance"];
-            if (dist instanceof Number || dist instanceof Float || dist instanceof Double) {
-                meters[sport] += dist.toNumber();
-            }
-            var time = a["moving_time"];
-            if (time instanceof Number || time instanceof Float || time instanceof Double) {
-                seconds[sport] += time.toNumber();
-            }
-            var start = a["start_date_local"];
-            if (start instanceof String && start.length() >= 10) {
+            meters[sport] += IntervalsService.numberField(list[i], "distance");
+            seconds[sport] += IntervalsService.numberField(list[i], "moving_time");
+            var start = IntervalsService.field(list[i], "start_date_local");
+            if (start != null && start.length() >= 10) {
                 var day = IntervalsService.dayNumber(start.substring(0, 10) as String) - mondayDay;
                 if (day >= 0 && day < 7) {
                     days[day] = (days[day] as Number) | (1 << sport);
                 }
             }
         }
-        _result = { "week" => monday, "m" => meters, "s" => seconds, "d" => days };
+        _result = { "week" => monday, "t" => Time.now().value(), "m" => meters, "s" => seconds, "d" => days };
         requestPlan(monday);
+    }
+
+    // Intervals.icu answers with a JSON list, but Connect IQ only promises to parse JSON
+    // objects, and some watches reject a list. So the reply is read as text. The "fields"
+    // we ask for are flat, with no braces or commas inside the values.
+    static function records(text as String) as Array<String> {
+        var out = [] as Array<String>;
+        var rest = text;
+        var end = rest.find("}");
+        while (end != null) {
+            out.add(rest.substring(0, end) as String);
+            rest = rest.substring(end + 1, rest.length()) as String;
+            end = rest.find("}");
+        }
+        return out;
+    }
+
+    // One value from a record as text, without quotes, or null if it isn't there.
+    static function field(record as String, name as String) as String? {
+        var tag = "\"" + name + "\":";
+        var at = record.find(tag);
+        if (at == null) {
+            return null;
+        }
+        var value = record.substring(at + tag.length(), record.length()) as String;
+        var comma = value.find(",");
+        if (comma != null) {
+            value = value.substring(0, comma) as String;
+        }
+        var quote = value.find("\"");
+        if (quote != null) {
+            value = value.substring(quote + 1, value.length()) as String;
+            quote = value.find("\"");
+            if (quote != null) {
+                value = value.substring(0, quote) as String;
+            }
+        }
+        return value;
+    }
+
+    static function numberField(record as String, name as String) as Number {
+        var value = IntervalsService.field(record, name);
+        var number = value != null ? value.toFloat() : null;
+        return number != null ? number.toNumber() : 0;
     }
 
     // The setting wins; the key pasted into IntervalsKey.mc is the fallback.
@@ -183,8 +210,8 @@ class IntervalsService extends System.ServiceDelegate {
     }
 
     // Intervals.icu activity types (Strava's names) to 0 swim, 1 bike, 2 run, as in TrainingWeek.
-    static function sportIndex(type) as Number {
-        if (!(type instanceof String)) {
+    static function sportIndex(type as String?) as Number {
+        if (type == null) {
             return -1;
         }
         if (type.equals("Swim") || type.equals("OpenWaterSwim")) {
