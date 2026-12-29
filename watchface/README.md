@@ -43,7 +43,7 @@ Garmin Connect app → the watch → Watch Faces → Split Decisions → Setting
 
 ## Put it on your watch
 
-1. **Monkey C: Build for Device**, pick the fēnix 9 Pro. This writes a `.prg` into `bin/`.
+1. **Monkey C: Build for Device**, pick the fēnix 9 Pro. This writes a `.prg` into the folder you choose. Check its date before copying, so you don't install an older build.
 2. Plug the watch into your Mac. macOS can't open Garmin's MTP storage on its own, so use [OpenMTP](https://openmtp.ganeshrvel.com/) (free).
 3. Copy the `.prg` into `GARMIN/APPS/` on the watch and unplug. Pick **Split Decisions** from the watch face list.
 
